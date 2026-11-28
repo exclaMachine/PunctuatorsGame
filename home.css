@@ -108,9 +108,16 @@ body {
 .site-footer .spacer { margin-left: auto; }
 .site-footer a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .site-footer a:hover { color: var(--accent); }
-.site-footer .fa { font-size: 26px; width: 34px; height: 34px; line-height: 34px; text-align: center; border-radius: 8px; }
-.site-footer .fa-instagram { background: #e95950; color: #fff; }
-.site-footer .fa-github { background: #000; color: #fff; }
+.site-footer .social-icon {
+  width: 34px; height: 34px; border-radius: 8px;
+  justify-content: center; color: #fff;
+  transition: transform .12s ease, filter .12s ease;
+}
+.site-footer .social-icon:hover { color: #fff; transform: translateY(-2px); filter: brightness(1.1); }
+.site-footer .social-icon svg { width: 20px; height: 20px; display: block; }
+.site-footer .social-icon--instagram { background: linear-gradient(45deg, #f09433, #e6683c 30%, #dc2743 55%, #cc2366 75%, #bc1888); }
+.site-footer .social-icon--substack  { background: #ff6719; }
+.site-footer .social-icon--github    { background: #181717; }
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 860px) {
