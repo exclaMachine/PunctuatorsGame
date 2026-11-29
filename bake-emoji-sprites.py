@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake selected emoji into pixel-art sprites (Critter Hunt, the hub, Inklings' menu icons).
+"""Bake selected emoji into pixel-art sprites (Critter Hunt, the hub, Inklings' menu icons, Write. Right!).
 Usage: python3 bake-emoji-sprites.py [group]   — no group bakes every group; groups are keys of GROUPS.
 Replicates the in-browser pixelizer at S=40, posterize 8 levels, hard alpha edge.
 Renders Apple Color Emoji (160px strike) via Pillow, premultiplies alpha before the
@@ -95,7 +95,55 @@ INKLINGS_MENU = [(e, "sprites/ui/" + n + ".png", *rest) for e, n, *rest in [
     ("\U0001F3F3\uFE0F", "flag"),   # 🏳️
 ]]
 
-GROUPS = {"critter-hub": (CRITTER_HUB, S), "inklings-menu": (INKLINGS_MENU, 16)}
+# Write. Right? Draw it! — UI + card-category icons, same coarse 16px grid as Inklings' menu.
+# Icons that already exist elsewhere (fox, drum, 💬, 📝) are reused straight from their files, not re-baked.
+WRITE_RIGHT = [(e, "sprites/write-right/" + n + ".png") for e, n in [
+    ("✏️", "pencil"),     # ✏️
+    ("🎮", "gamepad"),      # 🎮
+    ("📌", "pin"),          # 📌
+    ("🚀", "rocket"),       # 🚀
+    ("🃏", "cards"),        # 🃏
+    ("⭐", "star"),             # ⭐
+    ("🎨", "palette"),      # 🎨
+    ("🧽", "eraser"),       # 🧽
+    ("🗑️", "trash"),  # 🗑️
+    ("🏆", "trophy"),       # 🏆
+    ("↩️", "undo"),       # ↩️
+    ("✅", "check"),            # ✅
+    ("⏰", "clock"),            # ⏰
+    ("🔄", "reload"),       # 🔄
+    ("🥇", "medal-gold"),   # 🥇
+    ("🥈", "medal-silver"), # 🥈
+    ("🥉", "medal-bronze"), # 🥉
+    # noun cards
+    ("🍎", "fruit-veg"),    # 🍎
+    ("🍔", "drink-food"),   # 🍔
+    ("🚗", "vehicle"),      # 🚗
+    ("🤝", "friend"),       # 🤝
+    ("🪀", "toy"),          # 🪀
+    ("🗡️", "weapon"), # 🗡️
+    ("👻", "monster"),      # 👻
+    ("🦸", "hero"),         # 🦸
+    # verb cards
+    ("🥱", "mundane"),      # 🥱
+    ("🤫", "silent"),       # 🤫
+    ("🏃", "physical"),     # 🏃
+    ("🥊", "attack"),       # 🥊
+    ("🤗", "compassion"),   # 🤗
+    ("💃", "dance"),        # 💃
+    # preposition cards
+    ("🌉", "over"),         # 🌉
+    ("⏳", "before"),           # ⏳
+    ("🎯", "at"),           # 🎯
+    ("📦", "in"),           # 📦
+    ("🧩", "with"),         # 🧩
+    ("🎈", "above"),        # 🎈
+    ("🌀", "around"),       # 🌀
+    ("💡", "on-off"),       # 💡
+    ("🚪", "behind"),       # 🚪
+]]
+
+GROUPS = {"critter-hub": (CRITTER_HUB, S), "inklings-menu": (INKLINGS_MENU, 16), "write-right": (WRITE_RIGHT, 16)}
 
 if __name__ == "__main__":
     import os, sys

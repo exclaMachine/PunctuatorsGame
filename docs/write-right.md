@@ -27,6 +27,12 @@ A single-file HTML card game (`WriteRight.html`) built with vanilla HTML/CSS/JS 
 
 Everything lives in `WriteRight.html` — styles, game logic, and canvas drawing are all inline. There are no external dependencies except two Google Fonts (`Bangers`, `Patrick Hand`).
 
+**Icons** are pixelated emoji PNGs (16×16, drawn at 16 or 32px nearest-neighbour), same look as Inklings'
+menu. Most live in `sprites/write-right/`, baked by `python3 bake-emoji-sprites.py write-right` (add an
+emoji to the `WRITE_RIGHT` list and re-run; never hand-edit the PNGs). A few reuse other games' sprites:
+fox (Animal), drum (Loud Action), 💬 (Communication), 📝 (Active Sentences). `PX` maps an icon name → path,
+`ic(name,size)` renders it, and `CARD_ICON` gives **every** card label a corner icon.
+
 ## Key State Objects
 
 - `G` — global game state (players, deck, slots, phase, timer)

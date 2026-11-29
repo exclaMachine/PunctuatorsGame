@@ -373,10 +373,11 @@
     .f-row .fp  { font-size: .9rem; }
     .win-banner { font-size: .85rem; line-height: 1.4; }
 
-    /* Pixel-art inline icons (ic()) — render crisp, sit centered with text. */
+    /* Pixelated emoji sprites (ic()) — render crisp, sit centered with text. */
     .px { display: inline-block; vertical-align: middle; image-rendering: pixelated; -ms-interpolation-mode: nearest-neighbor; }
     .card { position: relative; }
-    .c-icon { position: absolute; top: 8px; right: 8px; line-height: 0; }
+    .c-icon { position: absolute; top: 6px; right: 6px; line-height: 0; }
+    .c-icon + .c-lbl { margin-top: 12px; }   /* clear the 32px corner icon */
     .f-row .rk .px { vertical-align: middle; }
 
     /* Keep the drawing surface smooth, not pixelated. */
@@ -403,99 +404,54 @@
 <div id="app"></div>
 <script>
 // ══════════════════════ PIXEL-ART ICONS ══════════════════════
-// Tiny self-contained pixel-art engine. Each icon is a grid of single-char
-// pixels + a palette. ic(name,size) renders it as crisp inline SVG. All art is
-// hand-made here (CC0) — to swap any icon for a real asset later, replace the
-// grid below or drop an <img> in its place. 'currentColor' pixels inherit the
-// surrounding text color so monochrome icons read on light or dark buttons.
-const MEDAL_G = [
-  "R.....R.",
-  "R.....R.",
-  ".R...R..",
-  ".DDDDD..",
-  "DDDDDDD.",
-  "DDnnnDD.",
-  "DDDDDDD.",
-  ".DDDDD..",
-];
+// Pixelated emoji sprites, baked by `python3 bake-emoji-sprites.py write-right` into
+// sprites/write-right/ (16x16, same pipeline as Inklings' menu icons). A few are reused from
+// other games' sprite folders. ic(name,size) renders one as a crisp nearest-neighbour <img>.
+const WR = n => 'sprites/write-right/' + n + '.png';
 const PX = {
-  // ── Card category icons ──
-  apple:  {p:{R:'#d23b2b',r:'#9e2a1e',L:'#3fae3f',S:'#6b4a2b',w:'#ff9b8c'}, g:[
-    "...S...","...SL..",".RRRRR.","RRwRRRR","RRRRRRR","RRRRRRR","rRRRRRr",".rRRRr.","..rrr.."]},
-  burger: {p:{B:'#d9a05b',b:'#b07a37',M:'#7a4a23',L:'#5fbf4f',C:'#f4c430',s:'#fff2cc'}, g:[
-    ".BBBBBBB.","BsBBsBBsB","BBBBBBBBB","CCCCCCCCC","LLLLLLLLL","MMMMMMMMM","BBBBBBBBB",".bbbbbbb."]},
-  cat:    {p:{F:'#9b8579',E:'#2ecc40',N:'#e26d8a'}, g:[
-    "F.....F.","FF...FF.","FFFFFFF.","FFFFFFFF","FEFFFEFF","FFFFFFFF","FFFNFFFF","FFFFFFFF",".FFFFFF."]},
-  car:    {p:{C:'#e23b3b',W:'#afe3ff',T:'#1a1a2e'}, g:[
-    "..CCCCC...",".CWWWWWC..","CCCCCCCCCC","CCCCCCCCCC","CCCCCCCCCC",".T......T.","TTT....TTT",".T......T."]},
-  sword:  {p:{B:'#cfd8dc',G:'#c0392b',H:'#6b4a2b',P:'#f4c430'}, g:[
-    ".........B","........BB",".......BB.","......BB..",".....BB...","....BB....","...BB.....",".GGGGG....","...H......","...H......","..PPP....."]},
-  ghost:  {p:{G:'#b39ddb',E:'#1a1a2e',w:'#ffffff'}, g:[
-    "..GGGGG..",".GGGGGGG.","GGGGGGGGG","GwwGwwGGG","GwEGwEGGG","GGGGGGGGG","GGGGGGGGG","G.GG.GG.G"]},
-  // ── Emoji replacements ──
-  palette:{p:{P:'#e8d3a0',a:'#e23b3b',b:'#1d6fe0',c:'#f4c430',d:'#3fae3f',h:'#1a1a2e'}, g:[
-    "..PPPPP..",".PPaPPbP.","PPPPPPPPP","PdPPPPcPP","PPPPhPPPP",".PPPPPPP.","..PPPPP.."]},
-  pencil: {p:{e:'#e26d8a',m:'#aab2bd',y:'#f4c430',t:'#1a1a2e'}, g:[
-    ".emyyyyyt.",".emyyyyytt",".emyyyyyt."]},
-  gamepad:{p:{G:'#444c56',d:'#aab2bd',b:'#e23b3b',a:'#f4c430'}, g:[
-    ".GGGGGGGG.","GGGGGGGGGG","GdGGGGbaGG","GGGGGGGGGG","GG......GG"]},
-  pin:    {p:{r:'#e23b3b',m:'#aab2bd'}, g:[
-    ".rrrr.","rrrrrr","rrrrrr",".mmmm.","..mm..","..m...",".m...."]},
-  rocket: {p:{B:'#e8eef2',W:'#1d6fe0',F:'#e23b3b',o:'#e87b1d',f:'#f4c430'}, g:[
-    "...B...","..BBB..","..BWB..","..BBB..",".BBBBB.",".BBBBB.","FBBBBBF","F.BBB.F","..ooo..","..ofo..","...f..."]},
-  note:   {p:{P:'#f5f0e1',L:'#9aa7ad',b:'#e23b3b'}, g:[
-    "bbbbbbbb","PPPPPPPP","PLLLLLLP","PPPPPPPP","PLLLLLLP","PPPPPPPP","PLLLLLLP","PPPPPPPP"]},
-  cards:  {p:{A:'#f5f0e1',r:'#e23b3b'}, g:[
-    "AAAAAAA","AArArAA","ArrrrrA","ArrrrrA","AArrrAA","AAArAAA","AAAAAAA"]},
-  star:   {p:{Y:'#f4c430',o:'#e8a200'}, g:[
-    "....Y....","....Y....","o..YYY..o",".YYYYYYY.","YYYYYYYYY",".YYYYYYY.","o..YYY..o","....Y....","....Y...."]},
-  eraser: {p:{E:'#e26d8a',e:'#c44f6e',b:'#1d6fe0'}, g:[
-    ".EEEEEE.","EEEEEEEE","EEEEEEEE","bbbbbbbb","eeeeeeee",".eeeeee."]},
-  trash:  {p:{l:'#888c94',B:'#aab2bd',k:'#555b61'}, g:[
-    "..llll..","llllllll",".kBkBkB.",".kBkBkB.",".kBkBkB.",".kBkBkB.","..BBBB.."]},
-  trophy: {p:{G:'#f4c430',B:'#6b4a2b'}, g:[
-    "GGGGGGG..","G.GGGGG.G","G.GGGGG.G",".GGGGGGG.","..GGGGG..","...GGG...","...GGG...","..GGGGG..","...BBB...","..BBBBB.."]},
-  undo:   {p:{c:'currentColor'}, g:[
-    "...c......","..cc......",".cccccccc.","..cc......","...c......"]},
-  check:  {p:{c:'currentColor'}, g:[
-    ".......c.","......cc.","c....cc..","cc..cc...",".cccc....","..cc....."]},
-  clock:  {p:{c:'currentColor'}, g:[
-    ".c.....c.","..ccccc..",".c.....c.",".c..c..c.",".c..cc.c.",".c.....c.","..ccccc..","..c...c.."]},
-  reload: {p:{c:'currentColor'}, g:[
-    ".ccccc.c..","cc....ccc.","c.....c...","c.........","c........c","...c.....c",".ccc....cc",".c.ccccc.."]},
+  pencil: WR('pencil'), gamepad: WR('gamepad'), pin: WR('pin'), rocket: WR('rocket'),
+  note: 'sprites/ui/wordsmithy.png', cards: WR('cards'), star: WR('star'), palette: WR('palette'),
+  eraser: WR('eraser'), trash: WR('trash'), trophy: WR('trophy'), undo: WR('undo'),
+  check: WR('check'), clock: WR('clock'), reload: WR('reload'),
+  medalGold: WR('medal-gold'), medalSilver: WR('medal-silver'), medalBronze: WR('medal-bronze'),
 };
-PX.medalGold   = {p:{R:'#e23b3b',D:'#f4c430',n:'#fff2b0'}, g:MEDAL_G};
-PX.medalSilver = {p:{R:'#e23b3b',D:'#cfd8dc',n:'#ffffff'}, g:MEDAL_G};
-PX.medalBronze = {p:{R:'#e23b3b',D:'#cd7f32',n:'#e6b87a'}, g:MEDAL_G};
 
+// Snap to whole multiples of the 16px grid so every sprite pixel stays square.
 function ic(name, size) {
-  const d = PX[name];
-  if (!d) return '';
-  const g = d.g, p = d.p, h = g.length;
-  let w = 0; for (const r of g) if (r.length > w) w = r.length;
-  let rects = '';
-  for (let y = 0; y < h; y++) {
-    const row = g[y];
-    for (let xx = 0; xx < row.length; xx++) {
-      const ch = row[xx];
-      if (ch === '.' || ch === ' ') continue;
-      const col = p[ch]; if (!col) continue;
-      rects += `<rect x="${xx}" y="${y}" width="1" height="1" fill="${col}"/>`;
-    }
-  }
+  const src = PX[name];
+  if (!src) return '';
   size = size || 16;
-  const hpx = Math.round(size * h / w);
-  return `<svg class="px" width="${size}" height="${hpx}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${rects}</svg>`;
+  const s = size < 24 ? 16 : 32;
+  return `<img class="px" src="${src}" width="${s}" height="${s}" alt="" aria-hidden="true" draggable="false">`;
 }
 
-// Card category → icon (only a handful of the most visual categories for now).
+// Card category → icon (every noun, verb and preposition card has one).
+Object.assign(PX, {
+  'fruit-veg': WR('fruit-veg'), animal: 'sprites/animals/fox.png', 'drink-food': WR('drink-food'),
+  vehicle: WR('vehicle'), friend: WR('friend'), toy: WR('toy'), weapon: WR('weapon'),
+  monster: WR('monster'), hero: WR('hero'),
+  mundane: WR('mundane'), loud: 'sprites/instruments/drum.png', silent: WR('silent'),
+  physical: WR('physical'), talk: 'sprites/ui/modal.png', create: WR('palette'), attack: WR('attack'),
+  compassion: WR('compassion'), dance: WR('dance'),
+  over: WR('over'), before: WR('before'), at: WR('at'), in: WR('in'), with: WR('with'),
+  above: WR('above'), around: WR('around'), 'on-off': WR('on-off'), behind: WR('behind'),
+});
 const CARD_ICON = {
-  'Fruit or Vegetable': 'apple',
-  'Drink or Food':      'burger',
-  'Animal or Creature': 'cat',
-  'Vehicle or Machine': 'car',
-  'Tool or Weapon':     'sword',
-  'Bug or Monster':     'ghost',
+  'Fruit or Vegetable': 'fruit-veg',   'Animal or Creature': 'animal',
+  'Drink or Food': 'drink-food',       'Vehicle or Machine': 'vehicle',
+  'Friend or Occupation': 'friend',    'Furniture or Toy': 'toy',
+  'Tool or Weapon': 'weapon',          'Bug or Monster': 'monster',
+  'Hero or Family Member': 'hero',
+  'Mundane Action': 'mundane',         'Loud Action': 'loud',
+  'Silent Action': 'silent',           'Physical Action': 'physical',
+  'Communication Action': 'talk',      'Creating Action': 'create',
+  'Attack Action': 'attack',           'Compassionate Action': 'compassion',
+  'Dance Move': 'dance',
+  'Over or Through': 'over',           'Before or After': 'before',
+  'Among or At': 'at',                 'In or Outside': 'in',
+  'With or Without': 'with',           'Above or Below': 'above',
+  'By or Around': 'around',            'On or Off': 'on-off',
+  'To or Behind': 'behind',
 };
 
 // ══════════════════════ WORD DATA ══════════════════════
@@ -1127,7 +1083,7 @@ function rGame(app) {
     if(playable) ce.onclick=()=>selectCard(card.id);
     ce.innerHTML=`
       <div class="c-badge"><span class="suit">${card.suit}</span> ${card.type.toUpperCase()}</div>
-      ${CARD_ICON[card.label]?`<div class="c-icon">${ic(CARD_ICON[card.label],26)}</div>`:''}
+      ${CARD_ICON[card.label]?`<div class="c-icon">${ic(CARD_ICON[card.label],32)}</div>`:''}
       <div class="c-lbl">${x(card.label)}</div>
       <div class="c-opts">
         <div class="c-word">${x(card.oA)}</div>
