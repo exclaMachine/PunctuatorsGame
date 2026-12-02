@@ -600,6 +600,15 @@ an axis (reserved for a later voiced/voiceless tell).
 UI). Remaining work is the rest of the §9.5 deferred set (full IPA inventory, vowel-chart verification, angler
 sprite, custom fish art, diphthong drift, voiced/voiceless tell).
 
+**The school — BUILT (2026-12-02).** A real spot no longer shows the *whole* chart (all 24 consonants / 16
+vowels); it holds a **school of `FISH_SCHOOL_SIZE` (5) fish** drawn from its water. `fishSchool()` (called by
+`fishChartData()`) samples them **tier-weighted without replacement** (`PHONEME_TIER_WEIGHT`, so common sounds
+turn up more and rare ones stay scarce), seeded per **(spot, day)** — the same school greets you after a slip or
+re-open today and a new one swims in tomorrow. The cast still snaps to the nearest *shown* fish, so the chart
+cells stay the same and only the occupants change. The **DEV preview (J)** keeps the full chart as a map of every
+fish. Why: the full chart crowded the water and made the cast trivial (anything lands near *something*); a
+handful makes each spot feel like a particular catch and makes rare sounds worth hunting across spots.
+
 ### 9.5 Deferred (beyond this mode's v1)
 
 - **Retire the legacy DOM modal so 2D handles *all* spots — DONE (2026-08-06).** Every fish-spot is now a
@@ -607,6 +616,14 @@ sprite, custom fish art, diphthong drift, voiced/voiceless tell).
   (`fishCast`, the `ready`/`casting` branches of `renderFishing`, the `.fish-bob`/`fishbob` CSS, the
   `FISH_CHART_CHANCE` gate). `renderFishing` remains only as the shared type-the-spelling card the chart flow
   hands off to (`biting`→`caught`|`slip`).
+- **Fish a spot until it's depleted (dev want, 2026-12-02).** Today a spot is **one catch, then quiet** until
+  tomorrow (`state.fishedSpots`). The idea: let the player **keep fishing the same spot** — each catch removes
+  that fish from the spot's school, and the spot only goes quiet once the school is **empty** (fished out). Shape
+  notes for when it's built: persist the caught members per spot-key for the day (e.g. `state.fishedSpots`
+  becomes key → set of caught IPA, still day-scoped) and have `fishSchool()` filter them out; `nearFishSpot()`
+  treats a spot as live while any member remains; the "fished out" line moves to the last catch. Open
+  questions: whether a school this deep makes ink/collection too easy (maybe pair with a smaller school or a
+  per-cast cost), and whether the depleted shadow/bubbles tell should thin out as the school shrinks.
 - **Diphthong drifting-fish** animation across the glide (v1 plots the start point).
 - **Voiced/voiceless stacked-cell tell** using the authored `voice` field.
 - **Full IPA inventory (dev want, 2026-08-06).** The current `data/phonemes.json` is **General-American English

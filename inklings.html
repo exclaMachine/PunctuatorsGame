@@ -8105,10 +8105,27 @@ const FCX_SINK_SPEED=0.42;            // sinking: hook descent rate (fraction of
 const FCX_TOL=0.30;                   // cozy-snap: max fractional distance from landing to a fish that still bites
 const fishChart={ chart:"consonant", reveal:true, raf:0, cv:null, ctx:null, t0:0, now:0,
   plotted:[], markerX:null, hookY:null, lockX:0, lockY:null, sinkStart:0, msg:"" };
-// The phonemes that live on the active chart, each paired with its resolved cell (§9.2 / chartCell).
+// A real spot holds only a small SCHOOL of the chart's fish, not the whole chart (§9.4 "the school"). The
+// school is seeded per (spot, day) so it's stable across slips/re-opens today and re-rolled tomorrow; picks
+// are tier-weighted without replacement, so common sounds turn up more but rare ones still appear. The DEV
+// preview (no _fishSpot) keeps the full chart as a map of every fish.
+const FISH_SCHOOL_SIZE=5;
+function fishSchool(all){
+  if(fish.preview || !_fishSpot || all.length<=FISH_SCHOOL_SIZE) return all;
+  const s=_fishSpot, rng=mulberry32((hash2(s.sx*131+s.cx, s.sy*131+s.cy) ^ state.daySeed ^ 0x5c4001)>>>0);
+  const pool=all.slice(), out=[];
+  while(out.length<FISH_SCHOOL_SIZE && pool.length){
+    let total=0; for(const o of pool) total+=(PHONEME_TIER_WEIGHT[o.p.tier]||1);
+    let r=rng()*total, i=0;
+    for(;i<pool.length-1;i++){ r-=(PHONEME_TIER_WEIGHT[pool[i].p.tier]||1); if(r<0) break; }
+    out.push(pool.splice(i,1)[0]);
+  }
+  return out;
+}
+// The phonemes swimming in the active water, each paired with its resolved cell (§9.2 / chartCell).
 function fishChartData(){
   if(!PHONEMES) return [];
-  return PHONEMES.map(p=>({p,cell:chartCell(p)})).filter(o=>o.cell && o.cell.chart===fishChart.chart);
+  return fishSchool(PHONEMES.map(p=>({p,cell:chartCell(p)})).filter(o=>o.cell && o.cell.chart===fishChart.chart));
 }
 function fishChartStop(){ if(fishChart.raf){ cancelAnimationFrame(fishChart.raf); fishChart.raf=0; } fishChart.cv=null; fishChart.ctx=null; }
 function fishChartStart(){
