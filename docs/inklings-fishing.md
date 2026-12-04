@@ -17,7 +17,7 @@ is it.
 Status: **build steps 1–4 + the daily fish-spot limiter shipped; the 2D "articulatory water" mode (§9, M1–M5)
 BUILT and now the SOLE fishing UI — the original typed modal was retired 2026-08-06.** The **fish-spots** system
 (§2/§2.1, shipped 2026-07-15) makes fishing *limited*: sparse daily-seeded spots (rarer than creatures)
-marked by a **shadow** (shallow) or **bubbles** (deep), one catch per spot, hard daily reset — depth now lives
+marked by a **shadow** (shallow) or **bubbles** (deep), each holding a school of 5 you fish until it's empty, hard daily reset — depth now lives
 on the spot, retiring the shallow/deep cast buttons. Reflects a 2026-07 planning session (three settled
 forks below). **Step 1 done (2026-07-15):** the hand-authored inventory `data/phonemes.json` (40 GA phonemes)
 + the pure runtime lookup live in the `/* FISHING */` block of `inklings.html` (`PHONEMES`/`PHONEMES_BY_IPA`,
@@ -78,8 +78,8 @@ livestock — a later **rhythm-reel** could share their sound/rhythm framing).
 - **Fish at existing water — but only at daily fish-spots.** Field screens already grow `T_WATER` ponds
   (`genTiles`); fishing is an **`E`-interaction at the water**, **not** a new zone (no new terrain). It is
   **limited** to a **sparse daily-seeded set of fish-spots** (rarer than creatures — most screens have none),
-  each marked on the canvas: a **shadow** (shallow fish) or **bubbles** (deep fish). One catch per spot, hard
-  daily reset (§2/§2.1).
+  each marked on the canvas: a **shadow** (shallow fish) or **bubbles** (deep fish). Each spot holds a
+  **school of 5** you can fish until it's empty (§9.4), hard daily reset (§2/§2.1).
 - **The catch = a phoneme; the input = typing its romanization.** A phoneme surfaces on the line; you type
   its **romanized spelling** (`/ʃ/ → "sh"`, `/uː/ → "oo"`, `/θ/ → "th"`) to set the hook. Fully offline,
   no new assets, on-theme (Inklings is already a typing game).
@@ -160,11 +160,12 @@ a **hard daily reset** (fresh spots tomorrow, no trickle refill). See §2.1.
   shallow spots and rising **bubbles** for deep ones, right on the water. The CAST affordance (E / toolbar /
   touch) lights **only** when you face an uncaught spot (`nearFishSpot()`, which replaced the old blanket
   `nearWater()`).
-- **One catch per spot, day-scoped** — a successful catch records the spot in `state.fishedSpots`
-  (`"sx,sy,cx,cy"`, day-scoped like `state.captured`); the shadow/bubbles vanish and the spot is "fished out"
-  until tomorrow. A **miss does not consume the spot** (cozy, re-castable — cast again at the same shadow).
-  `state.fishedSpots` is in `snapshot`/`applySnapshot` and only restored **same-day** (mirrors `captured`;
-  save stays v5, additive). `startNewDay` clears it.
+- **Fish a spot until it's empty, day-scoped** — each catch records the fish in `state.fishedSpots`
+  (a `Map` of `"sx,sy,cx,cy"` → `Set` of caught IPA, day-scoped like `state.captured`); the spot stays live
+  while any of its school remains (`fishSpotLeft`) and the shadow/bubbles vanish once it's fished out (§9.4
+  "the school"). A **miss consumes nothing** (cozy, re-castable). `state.fishedSpots` is in
+  `snapshot`/`applySnapshot` (saved as `[key, [ipa…]]` pairs) and only restored **same-day**; a legacy bare-key
+  entry from the one-catch era restores as fished out (`"*"`). Save stays v5. `startNewDay` clears it.
 
 **Deferred fish-limit ideas (not built):** a global daily catch counter, a **bait economy**, and **slow-trickle
 respawn** were all considered and rejected in favour of the finite daily-spots model (see §8).
@@ -390,8 +391,8 @@ prematurely:
    celebration-queue pop is step-5 tuning.
 5. **Tuning pass** — rarity/depth skew, cast feel, first-catch flourish. **Daily "fished-out" cap ✓ Shipped
    2026-07-15** as the **fish-spots** system (§2/§2.1): sparse daily-seeded spots (rarer than creatures) are
-   the limiter, depth moved onto the spot (shadow=shallow / bubbles=deep), one catch per spot via
-   `state.fishedSpots` (day-scoped), hard daily reset. Remaining step-5 work is the *feel* pass (spawn-rate
+   the limiter, depth moved onto the spot (shadow=shallow / bubbles=deep), each spot fished until its school
+   is empty via `state.fishedSpots` (day-scoped), hard daily reset. Remaining step-5 work is the *feel* pass (spawn-rate
    tunables `FISH_SCREEN_CHANCE`/deepChance, art, the field-level celebration flourish).
 6. **(Later) Sound Garden hookup** — the Phonicon becomes the Sound Garden's supply (farming §5).
 7. **Deep sound-only tier** — the **audio exists** (`sounds/phonemes/`, fetched 2026-08-06, §4.3) and the **▶
@@ -412,8 +413,8 @@ prematurely:
 - **Speak-the-phoneme tier** — desired; **online-only, opt-in**, blocked on **speech recognition** being
   good enough at isolated phonemes (§4.4). Accepted scoped exception to the offline rule.
 - **Fished-out / daily cap — DECIDED & BUILT (2026-07-15):** the **fish-spots** system (§2/§2.1). Sparse
-  daily-seeded spots, rarer than creatures; one catch per spot (`state.fishedSpots`, day-scoped); hard daily
-  reset. Rejected alternatives: a global daily catch counter, a bait economy, slow-trickle respawn. Open
+  daily-seeded spots, rarer than creatures; each spot fished until its school of 5 is empty
+  (`state.fishedSpots`, day-scoped); hard daily reset. Rejected alternatives: a global daily catch counter, a bait economy, slow-trickle respawn. Open
   sub-item: the *numbers* (`FISH_SCREEN_CHANCE`, 1-vs-2 split, `deepChance`) are first-pass and want playtest
   tuning.
 - **Depth selection UX — DECIDED (2026-07-15):** the **spot** decides it (shadow = shallow, bubbles = deep);
@@ -578,9 +579,9 @@ an axis (reserved for a later voiced/voiceless tell).
    flag (true for the dev preview **and** real chart spots — it gates the tap/marker/hook), leaving `fish.preview`
    to gate only the **dev-only chrome** (the "DEV preview" lead, the Consonant/Vowel/Symbols toggle row,
    cast-again-on-catch). For a real chart spot the toggle row is hidden and the lead reads cozy ("the water *is*
-   the mouth"); a catch **consumes the spot** (`state.fishedSpots` via the unchanged `fishSetHook`) → ✓ Done +
-   the "fished out" line, while a slip (typed wrong, or empty-water landing) is **re-castable** and returns to
-   the chart without consuming the spot. This `spot.chart` branch was the **seam** decision #5 later used to
+   the mouth"); a catch removes that fish from the spot's school and you cast again until the last one (see §9.4
+   "fish until depleted"), while a slip (typed wrong, or empty-water landing) is **re-castable** and returns to
+   the chart without costing a fish. This `spot.chart` branch was the **seam** decision #5 later used to
    retire the legacy modal — **now done**: every spot is a chart spot, and the `chart:null` legacy branch +
    its `FISH_CHART_CHANCE` gate are gone (see §9.5). No save-version bump (the spot `chart` is daily-transient
    like `depth`).
@@ -609,6 +610,22 @@ cells stay the same and only the occupants change. The **DEV preview (J)** keeps
 fish. Why: the full chart crowded the water and made the cast trivial (anything lands near *something*); a
 handful makes each spot feel like a particular catch and makes rare sounds worth hunting across spots.
 
+**Fish until depleted — BUILT (2026-12-02).** A spot is no longer one catch then quiet: each catch removes that
+fish from the school and you **keep casting** until the school is empty. Balance kept at **5, no per-cast cost**
+(spots are already rare, so the daily haul stays scarce). Pieces:
+- **State.** `state.fishedSpots` is key → `Set` of caught IPA (§2.1). `fishSchoolFor(sx,sy,cx,cy,chart)` (near
+  `fishSpotKey`, cached per key+day) returns the *full* seeded school; `fishChartData()` filters out today's
+  catches; `fishSpotLeft(sc,s)` counts what's left and gates `nearFishSpot()` + the map draw.
+- **The tell thins.** `drawFishSpot(…, frac)` takes the share still swimming: the ring/pool fade and the
+  shadows (shallow) or bubbles (deep) drop from 3 → 2 → 1 as the school shrinks, gone at 0.
+- **Clear-the-school bonus.** Reeling in the **last** fish pays `FISH_CLEAR_INK` (10) ink, a big SFX and a 🏆
+  line; only then does the card offer ✓ Done instead of 🎣 Cast again.
+- **Catch streak.** `fish.streak` counts catches in a row this session at this spot; any miss (empty water or a
+  wrong spelling) resets it. ≥2 shows "🔥 N in a row!", ≥3 upgrades the catch SFX.
+- **New-sound glimmer.** On the chart, a fish whose sound isn't in Fish Phoneme yet (`state.phonicon`) gets a
+  glow + twinkling ✦ (`.fcx-new`), so you know which to aim for — even in deep water where symbols are hidden.
+  It tells you *that* it's new, not *what* it is.
+
 ### 9.5 Deferred (beyond this mode's v1)
 
 - **Retire the legacy DOM modal so 2D handles *all* spots — DONE (2026-08-06).** Every fish-spot is now a
@@ -616,14 +633,6 @@ handful makes each spot feel like a particular catch and makes rare sounds worth
   (`fishCast`, the `ready`/`casting` branches of `renderFishing`, the `.fish-bob`/`fishbob` CSS, the
   `FISH_CHART_CHANCE` gate). `renderFishing` remains only as the shared type-the-spelling card the chart flow
   hands off to (`biting`→`caught`|`slip`).
-- **Fish a spot until it's depleted (dev want, 2026-12-02).** Today a spot is **one catch, then quiet** until
-  tomorrow (`state.fishedSpots`). The idea: let the player **keep fishing the same spot** — each catch removes
-  that fish from the spot's school, and the spot only goes quiet once the school is **empty** (fished out). Shape
-  notes for when it's built: persist the caught members per spot-key for the day (e.g. `state.fishedSpots`
-  becomes key → set of caught IPA, still day-scoped) and have `fishSchool()` filter them out; `nearFishSpot()`
-  treats a spot as live while any member remains; the "fished out" line moves to the last catch. Open
-  questions: whether a school this deep makes ink/collection too easy (maybe pair with a smaller school or a
-  per-cast cost), and whether the depleted shadow/bubbles tell should thin out as the school shrinks.
 - **Diphthong drifting-fish** animation across the glide (v1 plots the start point).
 - **Voiced/voiceless stacked-cell tell** using the authored `voice` field.
 - **Full IPA inventory (dev want, 2026-08-06).** The current `data/phonemes.json` is **General-American English

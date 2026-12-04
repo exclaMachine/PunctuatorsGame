@@ -742,6 +742,14 @@
   @keyframes fcxbob{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
   .fcx-fish .fish-glyph{font-size:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
   .fcx-sym{font-family:var(--read);font-size:12px;color:#eaf4f7;margin-top:1px;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+  /* a sound not yet in Fish Phoneme glimmers so you know which fish to aim for */
+  .fcx-fish.fcx-new .fish-glyph{animation:fcxglim 1.4s ease-in-out infinite}
+  .fcx-fish.fcx-new .fcx-bob::after{content:"✦";position:absolute;top:-8px;right:-9px;font-size:11px;color:#ffe08a;
+    text-shadow:0 0 4px #fff3b0;animation:fcxtw 1.4s ease-in-out infinite}
+  @keyframes fcxglim{0%,100%{filter:drop-shadow(0 0 2px rgba(255,236,150,.5))}50%{filter:drop-shadow(0 0 7px rgba(255,236,150,1))}}
+  @keyframes fcxtw{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1.15)}}
+  .fcx-bob{position:relative}
+  .fish-streak{font-family:var(--disp);font-size:9px;color:#c0581f;margin:4px 0;letter-spacing:.5px}
   .fcx-axis{position:absolute;font-family:var(--disp);font-size:7px;color:#cfe6ee;letter-spacing:.5px;
     opacity:.9;z-index:3;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.6)}
   .fcx-x{left:16%;right:6px;bottom:4px;text-align:center}
@@ -3049,7 +3057,7 @@ const state = {
   screens:new Map(),            // "sx,sy" -> {creatures, tiles, seed, bg, ...}  (date-seeded; never saved)
   visited:new Set(),            // "sx,sy" of screens entered today (minimap only; not saved)
   captured:new Set(),           // "sx,sy,i" of creatures taken today — no respawn, so they stay gone
-  fishedSpots:new Set(),        // "sx,sy,cx,cy" of fish-spots reeled in today — day-scoped like captured. docs/inklings-fishing.md
+  fishedSpots:new Map(),        // "sx,sy,cx,cy" → Set of IPA reeled from that spot's school today — day-scoped like captured. docs/inklings-fishing.md
   bonus:[],                     // [{id,letter}] extra letter-creatures on the home map from just-unlocked letters (same-day)
   day:"", daySeed:0,            // current calendar day + its map seed
   ink:0,                        // currency earned by spelling nouns (persists across days)
@@ -3656,7 +3664,7 @@ function startNewDay(){
   trans=null;
   state.day=todayStr(); state.daySeed=dayHash(state.day);
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach(c=>state.inv[c]=0);
-  state.captured=new Set(); state.fishedSpots=new Set(); state.bonus=[]; state.visited=new Set(); state.screens=new Map();
+  state.captured=new Set(); state.fishedSpots=new Map(); state.bonus=[]; state.visited=new Set(); state.screens=new Map();
   state.screen={sx:0,sy:0};
   state.player.hearts=maxHearts(); state.player.hurtT=0; state.player.healT=0;
   state.prints=[]; _inkArmed=true; _inkPos=null; _inkPosDay=null;   // fresh ink puddle + clean feet
@@ -3948,9 +3956,12 @@ function nearHouse(){   // the Library entrance (house) on the outdoor home scre
 // every pond. Rarer than monsters — most field screens hold none, and a screen that does holds only 1–2, on
 // bank-reachable water tiles. Each spot has a depth (1 shallow → a fish shadow; 2 deep → rising bubbles) that
 // sets the phoneme tier. Spots are deterministic per (screen, day) and cached on the screen, so they're stable
-// all day and freshly re-rolled tomorrow (Wordle rhythm). A caught spot is recorded in state.fishedSpots
-// (day-scoped like captured) and goes quiet until tomorrow — one catch per spot.
+// all day and freshly re-rolled tomorrow (Wordle rhythm). Each spot holds a small school (fishSchoolFor); every
+// catch is recorded in state.fishedSpots (key → caught IPA, day-scoped like captured) and the spot stays live
+// until its whole school is reeled in, then goes quiet until tomorrow.
 const FISH_SCREEN_CHANCE = 0.4;   // fraction of field screens that hold ANY fish today (rarer than creatures)
+const FISH_SCHOOL_SIZE = 5;       // fish per spot's school — fish it until all are reeled in (§9.4 "the school")
+const FISH_CLEAR_INK = 10;        // bonus ink for reeling in the LAST fish of a school
 function fishSpotsFor(sc){
   if(sc.fishSpots) return sc.fishSpots;
   const out=[];
@@ -3983,13 +3994,46 @@ function fishSpotsFor(sc){
   sc.fishSpots=out; return out;
 }
 function fishSpotKey(sc,cx,cy){ return sc.sx+","+sc.sy+","+cx+","+cy; }
+// A real spot holds only a small SCHOOL of its water's fish, not the whole chart (§9.4 "the school"). Seeded per
+// (spot, day) so it's stable across slips/re-opens today and re-rolled tomorrow; picks are tier-weighted without
+// replacement, so common sounds turn up more but rare ones still appear. Returns the FULL school — callers filter
+// out today's catches (fishSpotCaught). Cached per key+day (it's drawn every frame for the map tell).
+const _schoolCache=new Map();
+function fishSchoolFor(sx,sy,cx,cy,chart){
+  if(!PHONEMES) return [];
+  const ck=sx+","+sy+","+cx+","+cy+","+chart+"|"+state.daySeed;
+  if(_schoolCache.has(ck)) return _schoolCache.get(ck);
+  const all=PHONEMES.map(p=>({p,cell:chartCell(p)})).filter(o=>o.cell && o.cell.chart===chart);
+  let out=all;
+  if(all.length>FISH_SCHOOL_SIZE){
+    const rng=mulberry32((hash2(sx*131+cx, sy*131+cy) ^ state.daySeed ^ 0x5c4001)>>>0);
+    const pool=all.slice(); out=[];
+    while(out.length<FISH_SCHOOL_SIZE && pool.length){
+      let total=0; for(const o of pool) total+=(PHONEME_TIER_WEIGHT[o.p.tier]||1);
+      let r=rng()*total, i=0;
+      for(;i<pool.length-1;i++){ r-=(PHONEME_TIER_WEIGHT[pool[i].p.tier]||1); if(r<0) break; }
+      out.push(pool.splice(i,1)[0]);
+    }
+  }
+  if(_schoolCache.size>64) _schoolCache.clear();
+  _schoolCache.set(ck,out); return out;
+}
+// The Set of IPA already reeled from this spot today ("*" = a legacy one-catch save → fished out).
+function fishSpotCaught(sx,sy,cx,cy){ return (state.fishedSpots && state.fishedSpots.get(sx+","+sy+","+cx+","+cy)) || new Set(); }
+// How many fish are still swimming at spot s on screen sc (0 = fished out until tomorrow).
+function fishSpotLeft(sc,s){
+  const got=fishSpotCaught(sc.sx,sc.sy,s.cx,s.cy);
+  if(got.has("*")) return 0;
+  if(!PHONEMES) return got.size?0:FISH_SCHOOL_SIZE;   // data not loaded yet: show untouched spots only
+  return fishSchoolFor(sc.sx,sc.sy,s.cx,s.cy,s.chart||"consonant").filter(o=>!got.has(o.p.ipa)).length;
+}
 // The (uncaught) fish-spot on the tile the player faces, or null. Gates every CAST affordance (E / toolbar / touch).
 function nearFishSpot(){
   if(state.room || trans || !state.started) return null;
   const sc=curScreen(); if(!sc || !sc.tiles || sc.isLibrary) return null;
   const cell=tileInFront(sc, state.player); if(!cell || sc.tiles[cell.cy][cell.cx]!==T_WATER) return null;
   for(const s of fishSpotsFor(sc)) if(s.cx===cell.cx && s.cy===cell.cy){
-    return state.fishedSpots && state.fishedSpots.has(fishSpotKey(sc,s.cx,s.cy)) ? null : s;
+    return fishSpotLeft(sc,s)>0 ? s : null;
   }
   return null;
 }
@@ -4534,8 +4578,8 @@ function renderWorld(sc, ox, oy){
   const tnow=Date.now();
   for(const wt of sc.waterTiles) drawWaterAnim(wt[0],wt[1],tnow);
   for(const s of fishSpotsFor(sc)){             // fish-spots: a shadow (shallow) or bubbles (deep) mark today's catchable water
-    if(state.fishedSpots && state.fishedSpots.has(fishSpotKey(sc,s.cx,s.cy))) continue;   // caught today → gone
-    drawFishSpot(s.cx, s.cy, s.depth, tnow, s.chart);
+    const left=fishSpotLeft(sc,s); if(left<=0) continue;                                    // fished out today → gone
+    drawFishSpot(s.cx, s.cy, s.depth, tnow, s.chart, left/FISH_SCHOOL_SIZE);               // the tell thins as the school does
   }
   drawObstacle(sc, tnow);                       // river / interactable obstacle band, if this screen has one
   drawInk(sc, tnow);                            // today's spilled-ink puddle, if it's on this screen
@@ -5034,30 +5078,37 @@ function drawWaterAnim(c,r,tnow){
 // the shallows; depth 2 = BUBBLES rising from the deep. Purely a "cast here" indicator — the catch is the modal.
 // M4: a chart spot (the 2D articulatory-water kind) draws that same depth tell PLUS a bold tinted ring halo so it
 // is never LESS visible than a legacy spot and its water reads at a glance (Consonant Sea = cyan, Vowel Lagoon = amber).
-function drawFishSpot(c,r,depth,tnow,chart){
+// frac = share of the spot's school still swimming (1 = untouched); the tell thins as it's fished down —
+// fainter rings, fewer bubbles / shadows.
+function drawFishSpot(c,r,depth,tnow,chart,frac){
   const x=c*TS, y=r*TS, mx=x+TS/2;
+  frac = frac==null ? 1 : Math.max(0.2, Math.min(1, frac));
+  const n = frac>0.7 ? 3 : frac>0.35 ? 2 : 1;                         // bubbles / shadows shown
   if(chart){
     const col = chart==="vowel" ? "255,205,120" : "150,225,255", my=y+TS/2;
-    ctx.fillStyle="rgba("+col+",.16)";                                 // a soft tinted pool under the spot
+    ctx.fillStyle="rgba("+col+","+(0.06+0.10*frac).toFixed(3)+")";    // a soft tinted pool under the spot
     ctx.beginPath(); ctx.arc(mx,my,TS*0.42,0,6.283); ctx.fill();
     for(let i=0;i<2;i++){                                              // two bold expanding rings (thick, brighter)
       const ph=((tnow/1000)+(i*0.5))%1, rad=TS*0.16+ph*(TS*0.34);
-      ctx.strokeStyle="rgba("+col+","+(0.85*(1-ph)).toFixed(3)+")"; ctx.lineWidth=2.5;
+      ctx.strokeStyle="rgba("+col+","+((0.35+0.5*frac)*(1-ph)).toFixed(3)+")"; ctx.lineWidth=1.5+frac;
       ctx.beginPath(); ctx.arc(mx,my,rad,0,6.283); ctx.stroke();
     }
   }
   if(depth>=2){
     ctx.fillStyle="rgba(225,242,255,.72)";
-    for(let i=0;i<3;i++){
+    for(let i=0;i<n;i++){
       const ph=((tnow/720)+(i*0.34))%1;                              // each bubble rises + resets
       const bx=mx + Math.sin((ph+i)*6.283)*3 + (i-1)*3, by=y+TS-3 - ph*(TS-6), rad=1.4+i*0.5;
       ctx.beginPath(); ctx.arc(bx,by,rad,0,6.283); ctx.fill();
     }
   } else {
-    const ph=tnow/900, sxp=mx+Math.sin(ph)*4, syp=y+TS/2+Math.cos(ph*1.3)*2;   // a slow glide
     ctx.fillStyle="rgba(8,18,32,.34)";
-    ctx.beginPath(); ctx.ellipse(sxp,syp,6,3,Math.sin(ph)*0.4,0,6.283); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(sxp-6,syp); ctx.lineTo(sxp-10,syp-3); ctx.lineTo(sxp-10,syp+3); ctx.closePath(); ctx.fill();   // tail
+    for(let i=0;i<n;i++){                                              // a little school of shadows, thinning as it's fished
+      const ph=tnow/900+i*2.1, sz=i?0.7:1;
+      const sxp=mx+Math.sin(ph)*4+(i===1?-5:i===2?5:0), syp=y+TS/2+Math.cos(ph*1.3)*2+(i?(i===1?-5:5):0);   // a slow glide
+      ctx.beginPath(); ctx.ellipse(sxp,syp,6*sz,3*sz,Math.sin(ph)*0.4,0,6.283); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sxp-6*sz,syp); ctx.lineTo(sxp-10*sz,syp-3*sz); ctx.lineTo(sxp-10*sz,syp+3*sz); ctx.closePath(); ctx.fill();   // tail
+    }
   }
 }
 // Crisp filled rect with a chunky 2px ink border — no blur, square corners (the retro-pixel chrome).
@@ -7971,7 +8022,7 @@ let _fishSpot=null;   // the fish-spot being fished this session: {sx,sy,cx,cy,d
 // chart's `reveal` flag, set from the SPOT's depth, is the real difficulty knob (symbols vs silhouettes).
 // preview = the DEV-only chart preview (press J, no real spot — enables the sea/lagoon + symbols toggles and
 // cast-again-on-catch); chart is true for both the preview and every real spot.
-const fish = { stage:"ready", depth:1, target:null, timer:null, preview:false, chart:false };
+const fish = { stage:"ready", depth:1, target:null, timer:null, preview:false, chart:false, streak:0, cleared:false };   // streak = catches in a row at this spot this session (a miss resets it)
 function fishReset(){ if(fish.timer){ clearTimeout(fish.timer); fish.timer=null; } fish.stage="ready"; fish.target=null; }
 function fishHideSound(){ return state.overlay||state.shop||state.madlibs||state.bestiaryOpen||state.shelfview||state.curation||state.statsOpen||state.equipOpen||state.gardenOpen||state.apothecaryOpen||state.heraldOpen||state.pigpensOpen; }
 function openFishing(){
@@ -7981,7 +8032,7 @@ function openFishing(){
   if(!PHONEMES){ showToast("The water's still settling…"); return; }   // phonemes.json not loaded yet
   const sc=curScreen();
   _fishSpot = { sx:sc.sx, sy:sc.sy, cx:spot.cx, cy:spot.cy, depth:spot.depth||1, chart:spot.chart||null };
-  state.fishing=true; fishReset(); fish.preview=false;
+  state.fishing=true; fishReset(); fish.preview=false; fish.streak=0;
   document.getElementById("fishing").classList.add("open");
   document.getElementById("sound-btn").style.display="none";
   // Every spot is the 2D articulatory-water flow now — fixed to this spot's water (legacy typed modal retired, §9.5).
@@ -8018,13 +8069,22 @@ function fishSetHook(){
   if(phonemeAccepts(fish.target, typed)){
     fish.stage="caught";
     fish.wasNew = recordPhonemeCatch(fish.target.ipa);   // first-of-kind → a little louder flourish; count persists
-    if(_fishSpot){ if(!state.fishedSpots) state.fishedSpots=new Set(); state.fishedSpots.add(fishSpotKey(_fishSpot,_fishSpot.cx,_fishSpot.cy)); }  // spot goes quiet till tomorrow (one catch/spot)
-    SFX.play(fish.wasNew ? "unlockbig" : "newword");
+    fish.streak++; fish.cleared=false;
+    if(_fishSpot){                                     // that fish leaves the spot's school; the spot stays live till it's empty
+      if(!state.fishedSpots) state.fishedSpots=new Map();
+      const k=fishSpotKey(_fishSpot,_fishSpot.cx,_fishSpot.cy);
+      if(!state.fishedSpots.has(k)) state.fishedSpots.set(k,new Set());
+      state.fishedSpots.get(k).add(fish.target.ipa);
+      if(fishSpotLeft(_fishSpot,{cx:_fishSpot.cx,cy:_fishSpot.cy,chart:fishChart.chart})<=0){   // the LAST fish → clear-the-school bonus
+        fish.cleared=true; state.ink+=FISH_CLEAR_INK; updateRewardHud();
+      }
+    }
+    SFX.play((fish.wasNew || fish.cleared || fish.streak>=3) ? "unlockbig" : "newword");
     scheduleSave();
     // M5: a first-of-kind catch also earns a field-level flourish through the shared celebration queue — held
     // here and fired when the fishing modal closes (closeFishing), so it doesn't clamor with the in-modal card.
     if(fish.wasNew) _pendingSoundUnlock=fish.target;
-  } else { fish.stage="slip"; SFX.play("invalid"); }
+  } else { fish.stage="slip"; fish.streak=0; SFX.play("invalid"); }
   renderFishing();
 }
 // Renders the type-the-spelling card that the 2D chart flow hands off to once a fish bites (stages biting →
@@ -8061,11 +8121,13 @@ function renderFishing(){
     if(!caught) msg = 'It slipped off the line — that one was /'+t.ipa+'/ (“'+spell+'”). Cast again and try to spell it.';
     else if(fish.wasNew) msg = '✨ A new sound for your Phoneme Fish — /'+t.ipa+'/ (“'+spell+'”)!';
     else msg = '🎣 Caught /'+t.ipa+'/ again — now ×'+((rec&&rec.count)||1)+' in your Fish Phoneme.';
-    // On a catch the spot is spent — the water goes quiet here till tomorrow (no re-cast). A slip keeps the fish,
-    // so you can cast again at the same spot (cozy + low-stakes, §4.1). In the 2D DEV preview there's no spot,
-    // so skip the "fished out" line and let both outcomes cast again (back to the chart).
-    const quiet = (caught && !fish.preview) ? '<p class="fish-msg">The water goes still here — this spot is fished out until tomorrow.</p>' : '';
-    const primary = (fish.preview || !caught)
+    // A catch removes that fish from the spot's school; you keep casting until the LAST one is reeled in, which
+    // pays the clear-the-school bonus and quiets the spot till tomorrow. A slip keeps the fish (cozy, §4.1). In
+    // the 2D DEV preview there's no spot, so skip the "fished out" line and let both outcomes cast again.
+    const spent = caught && !fish.preview && fish.cleared;
+    const quiet = spent ? '<p class="fish-msg ok">🏆 You reeled in the whole school — +'+FISH_CLEAR_INK+' ink! The water goes still here until tomorrow.</p>' : '';
+    const streak = (caught && fish.streak>=2) ? '<div class="fish-streak">🔥 '+fish.streak+' in a row!</div>' : '';
+    const primary = !spent
       ? '<button class="fish-btn" id="fish-again">🎣 Cast again</button>'
       : '<button class="fish-btn" id="fish-done">✓ Done</button>';
     body.innerHTML =
@@ -8075,11 +8137,11 @@ function renderFishing(){
         '<div class="fish-symbol">/'+t.ipa+'/ <button class="phon-play" id="fish-hear" title="Hear it again" aria-label="Hear the sound again">▶</button></div>'+
         '<div class="fish-hint">“'+spell+'” · as in “'+(t.hintWord||"")+'”</div>'+
       '</div>'+
-      '<p class="fish-msg '+(caught?"ok":"")+'">'+msg+'</p>'+ quiet +
+      '<p class="fish-msg '+(caught?"ok":"")+'">'+msg+'</p>'+ streak + quiet +
       '<div class="fish-cast-row">'+ primary +
         '<button class="fish-btn alt" id="fish-phon">🔉 Phoneme Fish</button>'+
       '</div>';
-    if(fish.preview || !caught) document.getElementById("fish-again").onclick=()=>{ fish.target=null; renderFishingChart(); };   // back to the 2D chart (dev preview, or a slip — spot not consumed)
+    if(!spent) document.getElementById("fish-again").onclick=()=>{ fish.target=null; renderFishingChart(); };   // back to the 2D chart (fish left in the school, a slip, or the dev preview)
     else document.getElementById("fish-done").onclick=closeFishing;
     document.getElementById("fish-phon").onclick=()=>{ _pendingSoundUnlock=null; closeFishing(); openPhonicon(); };   // Phonicon is itself the reveal — skip the field flourish
     const hearBtn=document.getElementById("fish-hear"); if(hearBtn) hearBtn.onclick=()=>PhonemeAudio.play(t);
@@ -8105,27 +8167,14 @@ const FCX_SINK_SPEED=0.42;            // sinking: hook descent rate (fraction of
 const FCX_TOL=0.30;                   // cozy-snap: max fractional distance from landing to a fish that still bites
 const fishChart={ chart:"consonant", reveal:true, raf:0, cv:null, ctx:null, t0:0, now:0,
   plotted:[], markerX:null, hookY:null, lockX:0, lockY:null, sinkStart:0, msg:"" };
-// A real spot holds only a small SCHOOL of the chart's fish, not the whole chart (§9.4 "the school"). The
-// school is seeded per (spot, day) so it's stable across slips/re-opens today and re-rolled tomorrow; picks
-// are tier-weighted without replacement, so common sounds turn up more but rare ones still appear. The DEV
-// preview (no _fishSpot) keeps the full chart as a map of every fish.
-const FISH_SCHOOL_SIZE=5;
-function fishSchool(all){
-  if(fish.preview || !_fishSpot || all.length<=FISH_SCHOOL_SIZE) return all;
-  const s=_fishSpot, rng=mulberry32((hash2(s.sx*131+s.cx, s.sy*131+s.cy) ^ state.daySeed ^ 0x5c4001)>>>0);
-  const pool=all.slice(), out=[];
-  while(out.length<FISH_SCHOOL_SIZE && pool.length){
-    let total=0; for(const o of pool) total+=(PHONEME_TIER_WEIGHT[o.p.tier]||1);
-    let r=rng()*total, i=0;
-    for(;i<pool.length-1;i++){ r-=(PHONEME_TIER_WEIGHT[pool[i].p.tier]||1); if(r<0) break; }
-    out.push(pool.splice(i,1)[0]);
-  }
-  return out;
-}
 // The phonemes swimming in the active water, each paired with its resolved cell (§9.2 / chartCell).
+// A real spot shows only what's still swimming in its school (fishSchoolFor minus today's catches); the DEV
+// preview (no _fishSpot) keeps the full chart as a map of every fish.
 function fishChartData(){
   if(!PHONEMES) return [];
-  return fishSchool(PHONEMES.map(p=>({p,cell:chartCell(p)})).filter(o=>o.cell && o.cell.chart===fishChart.chart));
+  if(fish.preview || !_fishSpot) return PHONEMES.map(p=>({p,cell:chartCell(p)})).filter(o=>o.cell && o.cell.chart===fishChart.chart);
+  const s=_fishSpot, got=fishSpotCaught(s.sx,s.sy,s.cx,s.cy);
+  return fishSchoolFor(s.sx,s.sy,s.cx,s.cy,fishChart.chart).filter(o=>!got.has(o.p.ipa));
 }
 function fishChartStop(){ if(fishChart.raf){ cancelAnimationFrame(fishChart.raf); fishChart.raf=0; } fishChart.cv=null; fishChart.ctx=null; }
 function fishChartStart(){
@@ -8218,7 +8267,7 @@ function fishChartResolve(){
     renderFishing();
   } else {
     fish.stage="chartready"; fishChart.msg="The hook came up empty — nothing was biting there. Aim closer to a fish.";
-    SFX.play("invalid"); fishChartUpdateControls();
+    fish.streak=0; SFX.play("invalid"); fishChartUpdateControls();
   }
 }
 // Build the scene in #fish-body and layer the fish. Voiced/voiceless (and any) fish sharing a cell are spread
@@ -8265,7 +8314,7 @@ function renderFishingChart(){
       const fy=FCX_SURF+((cell.row+0.5)/cell.rows)*(1-FCX_SURF);
       fishChart.plotted.push({p:o.p, fx, fy});                             // where the cast snaps to
       const el=document.createElement("div");
-      el.className="fcx-fish";
+      el.className="fcx-fish"+((state.phonicon && state.phonicon[o.p.ipa]) ? "" : " fcx-new");   // uncaught sound → glimmer
       el.style.left=(fx*100)+"%"; el.style.top=(fy*100)+"%";
       el.title=o.p.fish+" — /"+o.p.ipa+"/";
       el.innerHTML='<div class="fcx-bob" style="animation-delay:'+(-(gi%7)*0.35).toFixed(2)+'s">'+
@@ -12217,7 +12266,7 @@ function snapshot(){
   return { v:14, day:state.day, inv:state.inv, caps:state.caps, dex:state.dex,
            atlas:state.atlas, atlasFlags:state.atlasFlags, atlasContinents:state.atlasContinents,
            decorOwned:state.decorOwned, placed:state.placed, bundles:state.bundles,
-           bagCap:state.bagCap, captured:[...state.captured], fishedSpots:[...state.fishedSpots], bonus:state.bonus,
+           bagCap:state.bagCap, captured:[...state.captured], fishedSpots:[...state.fishedSpots].map(([k,v])=>[k,[...v]]), bonus:state.bonus,
            ink:state.ink, potions:state.potions, wotdDay:state.wotdDay,
            restored:state.restored, books:state.books, fables:state.fables, snowclones:state.snowclones, snowDailyDay:state.snowDailyDay,
            exclaDay:state.exclaDay, exclaYells:state.exclaYells,
@@ -12312,7 +12361,8 @@ function applySnapshot(d){
   if(d.day===state.day){
     if(d.inv) Object.assign(state.inv, d.inv);
     if(Array.isArray(d.captured)) state.captured=new Set(d.captured);
-    if(Array.isArray(d.fishedSpots)) state.fishedSpots=new Set(d.fishedSpots);   // spots reeled in earlier today stay quiet
+    if(Array.isArray(d.fishedSpots)) state.fishedSpots=new Map(d.fishedSpots.map(e=>   // fish reeled from each spot earlier today stay caught
+      Array.isArray(e) ? [e[0], new Set(e[1]||[])] : [e, new Set(["*"])]));        // legacy one-catch save (bare key) → that spot is fished out
     if(Array.isArray(d.bonus)) state.bonus=d.bonus;   // uncaught just-unlocked letters still roam home today
   }
   updateTrayHud(); updateRewardHud();
