@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>The Shifting Paper — Page Breaks</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/png" href="/images/Third.png">
+  <style>
+    html, body { margin: 0; }
+    body { padding-top: 44px; background: var(--bg, #c6d2e0); color: var(--ink, #15131f);
+      font-family: var(--font-body, 'Palanquin', system-ui, sans-serif); }
+    .sp-wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    .sp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0 12px; }
+    .sp-head h1 { margin: 0; font-family: var(--font-display, 'Bangers', system-ui, sans-serif); font-weight: 400;
+      font-size: 2.4rem; letter-spacing: .04em; }
+    .sp-head p { margin: 0; opacity: .75; }
+  </style>
+</head>
+<body>
+  <script src="./nav.js"></script>
+  <div class="sp-wrap">
+    <header class="sp-head">
+      <h1>The Shifting Paper</h1>
+      <p>Get every heading to the top of a page, then survive your professor's revisions.</p>
+    </header>
+    <div id="sp-app"></div>
+  </div>
+  <script type="module">
+    import { mountShiftingPaper } from "./shifting-paper.js";
+    mountShiftingPaper(document.getElementById("sp-app"));
+  </script>
+</body>
+</html>

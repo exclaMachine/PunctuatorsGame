@@ -40,6 +40,10 @@ doc — never here. When a feature ships, update the status line; don't append a
 - **ApostroPharaoh** — `asp-ostrophe.html` — Tomb-of-the-Mask-style snake: eat letters, spell words or
   they become fuel for Apep. M1–M3 + M4 audio built, SOLID/SPIRIT modes; M4 pixel pass, M5 easter egg
   and the alphabet-restoring goal remain. [doc](docs/asp-ostrophe.md)
+- **Paper Formatting games** — `shifting-paper.html` + `shifting-paper.js` (mountable module) —
+  shortcut games for college writers, spun off Typow!. The Shifting Paper (page breaks) built,
+  standalone and not yet linked from the hub or hosted in Typow!; six more designed.
+  [doc](docs/paper-formatting.md)
 - **Wordshape** — `wordshape.html` _(not yet created)_; dev tool `wordshape-draw.html` — draw a word's
   picture using only its own letters. M1 drawing tool + 52-glyph alphabet built; targets, scorer and
   bench remain. [doc](docs/wordshape.md)
