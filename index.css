@@ -416,7 +416,8 @@ footer > div {
 #hint-button {
     position: fixed;
     cursor: pointer;
-    top: 64px;
+    /* Below the Tree of Kinds button, which owns the top-left corner. */
+    top: 100px;
     left: 20px;
     margin: 5px;
     font-family: 'Palanquin', sans-serif;
@@ -1623,9 +1624,11 @@ span[data-hint] {
    JS off its own LAYOUT box (clientWidth/Height × devicePixelRatio — not getBoundingClientRect,
    which reports 0×0 while the panel's show transform is mid-flight), so nothing here sets its
    width/height. */
+/* Top-left corner, under the site nav (Hint sits below it). */
 .tree-btn {
-  top: 100px;
-  right: 20px;
+  top: 64px;
+  left: 20px;
+  right: auto;
   cursor: pointer;
   border: none;
   font-size: 1rem;
@@ -1671,6 +1674,19 @@ span[data-hint] {
   color: #cfc8ea;
   font-family: 'Palanquin', sans-serif;
   flex: 0 0 auto;
+}
+
+/* What the map is, under the bar and above the canvas. A flex row of its own, so the canvas (sized
+   off its own layout box) simply gets the rest. */
+.tree-map__desc {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid #2e2947;
+  color: #a9a1cc;
+  font-family: 'Palanquin', sans-serif;
+  font-size: 0.9rem;
+  line-height: 1.35;
 }
 
 .tree-map__title {
@@ -1865,7 +1881,8 @@ span[data-hint] {
 }
 
 @media (max-width: 560px) {
-  .tree-btn { top: 96px; right: 12px; font-size: 0.85rem; }
+  .tree-btn { left: 12px; font-size: 0.85rem; }
+  .tree-map__desc { font-size: 0.78rem; padding: 6px 10px; }
   .tree-map__title { font-size: 1rem; }
   .tree-map__stat { font-size: 0.75rem; }
   .tree-map__hint { font-size: 0.68rem; }
