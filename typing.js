@@ -1,5 +1,7 @@
 // typing.js — standalone Typing Game (refined spawn + second-sprite shoot anim)
 
+import { buildTypoHole, mountCursorGolf } from "./cursor-golf.js";
+
 const CANVAS = document.getElementById("tg-canvas");
 const CTX = CANVAS.getContext("2d");
 const HUD = {
@@ -605,6 +607,8 @@ const STATE = {
   saveHandle: null, // File System Access API handle (when available)
   advanceLock: false, // (from your earlier fix)
   lessonWord: "", // (from your earlier fix)
+  recent: [], // last words shot, oldest first (Cursor Golf builds its line from these)
+  golf: null, // mounted Cursor Golf hole while one is running
 };
 
 Object.assign(STATE, {
@@ -1440,20 +1444,68 @@ function nextWord() {
   HUD.count.textContent = ++STATE.count;
   STATE.canShoot = true;
   sndNewWord();
-  // 30% chance to run a Find lesson for this word (and skip normal firing until done)
-  if (Math.random() < 0.2) startFindLesson();
-  // Kick off a Cut lesson ~25% of the time (and only if no other lesson is active)
-  if (!STATE.findLesson?.active && Math.random() < 0.25) {
-    startCutLesson();
+  rollLesson();
+}
+
+/* ---------- Shared lesson roll ----------
+   One roll per word: LESSON_CHANCE of words get a pop-up lesson, picked by weight, never the
+   same one twice in a row. Copy & Paste keeps its own long-word trigger outside the roll.
+   ?lesson=<id> forces that lesson on every word (dev/testing). */
+const LESSON_CHANCE = 0.35;
+const LESSONS = new Map([
+  ["find", { weight: 1, start: startFindLesson }],
+  ["cut", { weight: 1, start: startCutLesson }],
+  ["selectAll", { weight: 1, start: startSelectAllLesson }],
+  ["golf", { weight: 1, start: startGolfLesson }],
+]);
+const FORCED_LESSON = new URLSearchParams(location.search).get("lesson");
+let lastLesson = null;
+
+function rollLesson() {
+  if (FORCED_LESSON && LESSONS.has(FORCED_LESSON)) {
+    LESSONS.get(FORCED_LESSON).start();
+    return;
   }
-  // Example trigger ~20% of the time, only if no other lesson is running
-  if (
-    !STATE.findLesson?.active &&
-    !STATE.cutLesson?.active &&
-    Math.random() < 0.4
-  ) {
-    startSelectAllLesson();
-  }
+  if (Math.random() >= LESSON_CHANCE) return;
+  const ids = [...LESSONS.keys()].filter((id) => id !== lastLesson);
+  let r = Math.random() * ids.reduce((t, id) => t + LESSONS.get(id).weight, 0);
+  const id = ids.find((id) => (r -= LESSONS.get(id).weight) < 0) || ids[0];
+  if (LESSONS.get(id).start() !== false) lastLesson = id;
+}
+
+function rememberWord(w) {
+  STATE.recent.push(w);
+  if (STATE.recent.length > 12) STATE.recent.shift();
+}
+
+/* ---------- Cursor Golf lesson (cursor-golf.js) ---------- */
+function startGolfLesson() {
+  const hole = buildTypoHole(STATE.current, {
+    recent: STATE.recent.slice(-7),
+    pool: STATE.words,
+  });
+  if (!hole) return false; // word has no letter to misspell
+  STATE.canShoot = false;
+  STATE.advanceLock = false;
+  STATE.buffer = "";
+  STATE.golf = mountCursorGolf(document.querySelector(".tg-main"), {
+    hole,
+    onComplete: endGolfLesson,
+  });
+}
+
+function endGolfLesson(r) {
+  STATE.golf?.destroy();
+  STATE.golf = null;
+  STATE.score += r.points;
+  HUD.score.textContent = STATE.score;
+  showFoundToast(`${r.grade} +${r.points}`);
+  // fixing the word counts as typing it: the hero fires (streak untouched)
+  STATE.buffer = STATE.current;
+  rememberWord(STATE.current);
+  hero?.shootSound();
+  projectile = hero?.useTongue ? new CommaTongue(hero) : new Projectile(hero);
+  STATE.canShoot = false;
 }
 
 function drawWordAndBuffer() {
@@ -1622,6 +1674,7 @@ function submitBuffer() {
     HUD.streak.textContent = STATE.streak;
 
     sndCorrect();
+    rememberWord(STATE.current);
     if (STATE.streak % 5 === 0) sndStreakMilestone(STATE.streak);
 
     hero?.shootSound();
@@ -1645,6 +1698,18 @@ window.addEventListener(
     // If shortcuts dialog is open, let it handle keys
     const _help = document.getElementById("tg-help");
     if (_help instanceof HTMLDialogElement && _help.open) {
+      return;
+    }
+
+    // === CURSOR GOLF ===
+    // The golf <input> must get every key natively (its caret IS the lesson), so never
+    // preventDefault while it has focus; anything that lands elsewhere just refocuses it.
+    if (STATE.golf) {
+      if (document.activeElement !== STATE.golf.input) {
+        e.preventDefault();
+        e.stopPropagation();
+        STATE.golf.focus();
+      }
       return;
     }
 

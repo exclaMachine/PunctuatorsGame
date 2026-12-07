@@ -98,10 +98,107 @@ For hanging indents (Works Cited) use a draggable ruler, since Ctrl/⌘+T can't 
 New line vs. new paragraph. Matters for block quotes, poetry quotations and keeping an address block
 together; show the ↵ vs ¶ marks side by side.
 
-## 6. Cursor golf — designed
+## 6. Cursor golf — M1 **BUILT** (a random Typow! pop-up)
 
-Reach a typo in the fewest keystrokes: Ctrl/⌘ (⌥ on Mac) + arrows to jump words, Home/End,
-Shift-selection, Ctrl/⌘+Backspace (⌥+Backspace on Mac) to delete a word. Par per hole.
+**The lesson:** students fix a typo ten words back by holding ← (or reaching for the mouse). Word-jumps,
+line-ends and delete-a-word get there in a handful of keys. **The wrong way fails visibly:** every
+keystroke is counted against a par, and the finish replays the short route next to yours.
+
+### Play
+
+A hole interrupts Typow! the way Find/Cut/Select All do. It is built around the word you're about to
+type:
+
+1. A card (**⛳ Cursor Golf**, styled by the module itself) opens over the canvas and shows one line
+   of text, about 10–12 words. The line is **your own last words**: the most recent words you shot
+   (`STATE.recent`, last 12; the line takes up to 7), topped up with short (2–6 letter) `2of12.txt`
+   words, about 72 characters in all. The current word sits in it
+   **misspelled**, placed in the first ~60% of the line so it is a long way from the caret.
+2. The caret starts at the **end** of the line, as if you had just finished typing it.
+3. Fix the line. Any route works. Plain ← and Backspace always get there, so nobody gets stuck. The HUD
+   shows `Strokes N · Par P` live.
+4. When the line matches, the card shows the grade (≈0.7 s), a toast shows the points, and **the hero
+   fires at the word automatically**. Fixing it counts as typing it, and play moves on. *M2 adds a
+   ≈1.5 s **replay** before the shot: a ghost caret runs the short route with a key chip over each hop
+   (`⌥←` `⌥←` `⌥⌫` `w-o-r-d`) beside your stroke count.*
+
+**Hole types:**
+- **Typo** (M1, built): one letter of the word swapped for a keyboard neighbour (`grammar` → `gtammar`).
+  Short routes: jump to just after the bad letter, then Backspace and type the letter; or jump to the
+  end of the word, delete the whole word and retype it.
+- **Doubled word** (M2): a short word repeats (`the the`). The short route is to jump to the start of
+  the second copy and press delete-a-word once.
+
+### Keys (platform-aware)
+
+The panel shows only the column for your OS (detected from `navigator.userAgent`, as Mac or
+everything else):
+
+| Move | Windows / Linux | Mac |
+|---|---|---|
+| jump a word | Ctrl+← / → | ⌥+← / → |
+| line start / end | Home / End | ⌘+← / → |
+| delete the word behind | Ctrl+Backspace | ⌥+Delete |
+| select by word | Ctrl+Shift+← / → | ⌥+Shift+← / → |
+
+**Use a real focused `<input type="text">`, not canvas-drawn text.** The browser's own caret then
+behaves exactly like the player's OS (word-jump stops differ: Windows Ctrl+→ lands on the *start* of
+the next word, Mac ⌥+→ on the *end* of the word). It also avoids the Mac Chrome footgun where ⌘+←
+outside a text field means Back. Use an `<input>`, not a `<textarea>`: one line can't wrap, so
+Home/End always mean the start/end of the line. Mouse clicks in the field are blocked
+(`mousedown` → `preventDefault`): it's a keys lesson.
+
+**Counting strokes:** every `keydown` in the input except bare modifier keys (Shift/Ctrl/Alt/Meta on
+their own). Auto-repeat counts each repeat, so holding ← costs as much as it should. Paste is blocked,
+so you can't paste the fixed line over the whole thing.
+
+**Completion check:** compare after collapsing runs of whitespace and trimming. Native delete-a-word
+handles the surrounding space differently on each OS, and a stray double space shouldn't stop the hole.
+
+### Par and scoring
+
+**Optimal** = the fewest strokes, from a small BFS over caret positions using that OS's moves (←/→,
+word-jumps with the right stop rule, line start/end), plus the edit cost at the goal. That is +2 for
+Backspace + letter, or +1 + word length for delete-word + retype, whichever is cheaper. **Par =
+optimal + 2**, so playing it perfectly is an eagle:
+
+| Result | Strokes | Points |
+|---|---|---|
+| Eagle | optimal | 40 |
+| Birdie | optimal + 1 | 30 |
+| Par | optimal + 2 | 20 |
+| Bogey | up to par + 5 | 10 |
+| Over | more than par + 5 | 5 |
+
+The typing streak is untouched: a hole never breaks or extends it. The replay shows the optimal route,
+so "how did I miss 6 strokes" is answered on screen.
+
+### Hosting in Typow!
+
+- **Module:** `cursor-golf.js` exports `mountCursorGolf(el, { word, line, onComplete })`, following
+  the `shifting-paper.js` pattern. It injects its own styles, `destroy()` removes everything, and
+  `onComplete({ strokes, optimal, par, grade })`. The line and typo are built by the host (Typow!
+  owns the word list and `STATE.recent`). The module only plays the hole. A standalone page can come
+  later.
+- **Input routing:** while a hole is active, Typow!'s capture-phase `keydown` handler returns early
+  as soon as the golf input has focus, the same way it already does for the Find input, so the
+  browser's native caret handling runs. It must **not** call `preventDefault` on those keys.
+- **One shared lesson roll** replaces the stacked rolls in `nextWord()` (today Find 20%, then Cut 25%,
+  then Select All 40%, which puts a lesson on more than half of all words): about **35%** of words get
+  a lesson. The lesson is picked by weight from `{find, cut, selectAll, golf}` (equal weights to
+  start), never the same one twice in a row. Copy & Paste keeps its own trigger (after a long word),
+  outside the roll.
+- **Dev override:** `typing.html?lesson=golf` (or any lesson id) forces that lesson every word, so it
+  can be checked in the browser.
+- **Help dialog:** add one line for the golf keys (the column for your OS).
+
+### Milestones
+
+| | Scope |
+|---|---|
+| **M1** — **BUILT** | `cursor-golf.js` with typo holes, the native input, stroke counter, BFS par and grade toast; Typow! hosts it with the shared lesson roll + `?lesson=` override; the hero fires on completion; the line built from `STATE.recent` (pulled forward from M2). |
+| **M2** | The ghost-caret replay with key chips (`optimalStrokes` will need to return the route, not just the count); doubled-word holes. |
+| **M3** | Feel: hole sounds (a putt on the final keystroke, a cheer for an eagle) and a "best round" saved per OS in `localStorage`. |
 
 ## 7. Undo/redo as rewinding time — designed
 
