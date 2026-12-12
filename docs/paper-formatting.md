@@ -98,7 +98,7 @@ For hanging indents (Works Cited) use a draggable ruler, since Ctrl/⌘+T can't 
 New line vs. new paragraph. Matters for block quotes, poetry quotations and keeping an address block
 together; show the ↵ vs ¶ marks side by side.
 
-## 6. Cursor golf — M1 **BUILT** (a random Typow! pop-up)
+## 6. Cursor golf — M1–M2 **BUILT** (a random Typow! pop-up)
 
 **The lesson:** students fix a typo ten words back by holding ← (or reaching for the mouse). Word-jumps,
 line-ends and delete-a-word get there in a handful of keys. **The wrong way fails visibly:** every
@@ -112,22 +112,25 @@ type:
 1. A card (**⛳ Cursor Golf**, styled by the module itself) opens over the canvas and shows one line
    of text, about 10–12 words. The line is **your own last words**: the most recent words you shot
    (`STATE.recent`, last 12; the line takes up to 7), topped up with short (2–6 letter) `2of12.txt`
-   words, about 72 characters in all. The current word sits in it
-   **misspelled**, placed in the first ~60% of the line so it is a long way from the caret.
+   words, about 72 characters in all. The current word sits in it **misspelled** or **doubled**,
+   placed in the first ~60% of the line so it is a long way from the caret.
 2. The caret starts at the **end** of the line, as if you had just finished typing it.
 3. Fix the line. Any route works. Plain ← and Backspace always get there, so nobody gets stuck. The HUD
    shows `Strokes N · Par P` live.
-4. When the line matches, the card shows the grade (≈0.7 s), a toast shows the points, and **the hero
-   fires at the word automatically**. Fixing it counts as typing it, and play moves on. *M2 adds a
-   ≈1.5 s **replay** before the shot: a ghost caret runs the short route with a key chip over each hop
-   (`⌥←` `⌥←` `⌥⌫` `w-o-r-d`) beside your stroke count.*
+4. When the line matches, the card shows the grade and `you N · best M (par P)`. Then the **replay**
+   (≈1.5 s): the input becomes a look-alike line where a glowing ghost caret runs the short route,
+   and a row of key chips (`⌥←` `⌥←` `⌥⌫` `w-o-r-d`) lights up one per hop. Then a toast shows the
+   points and **the hero fires at the word automatically**. Fixing it counts as typing it, and play
+   moves on.
 
 **Hole types:**
 - **Typo** (M1, built): one letter of the word swapped for a keyboard neighbour (`grammar` → `gtammar`).
   Short routes: jump to just after the bad letter, then Backspace and type the letter; or jump to the
   end of the word, delete the whole word and retype it.
-- **Doubled word** (M2): a short word repeats (`the the`). The short route is to jump to the start of
-  the second copy and press delete-a-word once.
+- **Doubled word** (M2, built): the current word repeats (`grammar grammar`). It is the current word
+  rather than a random short one so the hole stays about the word you're about to shoot. The short
+  route is to jump to the end of either copy (or the start of the second) and press delete-a-word
+  once. Typow! rolls typo vs. doubled 50/50; a word with no misspellable letter always gets doubled.
 
 ### Keys (platform-aware)
 
@@ -158,8 +161,12 @@ handles the surrounding space differently on each OS, and a stray double space s
 ### Par and scoring
 
 **Optimal** = the fewest strokes, from a small BFS over caret positions using that OS's moves (←/→,
-word-jumps with the right stop rule, line start/end), plus the edit cost at the goal. That is +2 for
-Backspace + letter, or +1 + word length for delete-word + retype, whichever is cheaper. **Par =
+word-jumps with the right stop rule, line start/end), plus the edit at the goal. The edit is found
+generically, so every hole type uses the same search: at each caret, try one delete (⌫, forward
+Delete, delete-a-word), then see what typing at the caret would make the line match (whitespace
+collapsed). Cost = 1 + letters typed. For a typo that is Backspace + letter (+2) or delete-word +
+retype (+1 + word length); for a doubled word, one delete-a-word (+1). `bestRoute(hole)` keeps the
+BFS parent links and returns `{ strokes, route }`, and the replay plays that route. **Par =
 optimal + 2**, so playing it perfectly is an eagle:
 
 | Result | Strokes | Points |
@@ -175,11 +182,12 @@ so "how did I miss 6 strokes" is answered on screen.
 
 ### Hosting in Typow!
 
-- **Module:** `cursor-golf.js` exports `mountCursorGolf(el, { word, line, onComplete })`, following
-  the `shifting-paper.js` pattern. It injects its own styles, `destroy()` removes everything, and
-  `onComplete({ strokes, optimal, par, grade })`. The line and typo are built by the host (Typow!
-  owns the word list and `STATE.recent`). The module only plays the hole. A standalone page can come
-  later.
+- **Module:** `cursor-golf.js` exports `buildHole(word, { kind, recent, pool })` (kind `"typo"` or
+  `"double"`; returns `{ kind, line, fixed }` or null) and `mountCursorGolf(el, { hole, onComplete })`,
+  following the `shifting-paper.js` pattern. It injects its own styles, `destroy()` removes everything
+  (and cancels a running replay), and `onComplete({ strokes, optimal, par, grade, points })` fires
+  after the replay. The host calls `buildHole` (Typow! owns the word list and `STATE.recent`). The
+  module only plays the hole. A standalone page can come later.
 - **Input routing:** while a hole is active, Typow!'s capture-phase `keydown` handler returns early
   as soon as the golf input has focus, the same way it already does for the Find input, so the
   browser's native caret handling runs. It must **not** call `preventDefault` on those keys.
@@ -197,7 +205,7 @@ so "how did I miss 6 strokes" is answered on screen.
 | | Scope |
 |---|---|
 | **M1** — **BUILT** | `cursor-golf.js` with typo holes, the native input, stroke counter, BFS par and grade toast; Typow! hosts it with the shared lesson roll + `?lesson=` override; the hero fires on completion; the line built from `STATE.recent` (pulled forward from M2). |
-| **M2** | The ghost-caret replay with key chips (`optimalStrokes` will need to return the route, not just the count); doubled-word holes. |
+| **M2** — **BUILT** | The ghost-caret replay with key chips (`bestRoute` returns the route); doubled-word holes; the par search made generic over hole types. |
 | **M3** | Feel: hole sounds (a putt on the final keystroke, a cheer for an eagle) and a "best round" saved per OS in `localStorage`. |
 
 ## 7. Undo/redo as rewinding time — designed

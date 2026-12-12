@@ -1,6 +1,6 @@
 // typing.js — standalone Typing Game (refined spawn + second-sprite shoot anim)
 
-import { buildTypoHole, mountCursorGolf } from "./cursor-golf.js";
+import { buildHole, mountCursorGolf } from "./cursor-golf.js";
 
 const CANVAS = document.getElementById("tg-canvas");
 const CTX = CANVAS.getContext("2d");
@@ -1480,11 +1480,12 @@ function rememberWord(w) {
 
 /* ---------- Cursor Golf lesson (cursor-golf.js) ---------- */
 function startGolfLesson() {
-  const hole = buildTypoHole(STATE.current, {
-    recent: STATE.recent.slice(-7),
-    pool: STATE.words,
-  });
-  if (!hole) return false; // word has no letter to misspell
+  const opts = { recent: STATE.recent.slice(-7), pool: STATE.words };
+  // half typo holes, half doubled-word holes; a word with no letter to misspell gets the double
+  const hole =
+    (Math.random() < 0.5 && buildHole(STATE.current, { ...opts, kind: "typo" })) ||
+    buildHole(STATE.current, { ...opts, kind: "double" });
+  if (!hole) return false;
   STATE.canShoot = false;
   STATE.advanceLock = false;
   STATE.buffer = "";

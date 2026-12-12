@@ -1,7 +1,7 @@
 // cursor-golf.js — Cursor Golf: fix a typo far behind the caret in the fewest keystrokes.
-// Mountable lesson (see docs/paper-formatting.md §6). The host builds the hole (buildTypoHole)
-// and mounts it; the module plays it in a REAL focused <input> so the caret moves exactly as
-// on the player's OS, counts strokes, and grades them against a BFS par.
+// Mountable lesson (see docs/paper-formatting.md §6). The host builds the hole (buildHole) and
+// mounts it; the module plays it in a REAL focused <input> so the caret moves exactly as on the
+// player's OS, counts strokes, grades them against a BFS par, then replays the short route.
 
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -28,16 +28,22 @@ export function makeTypo(word) {
 }
 
 /**
- * Build a typo hole around `word`.
+ * Build a hole around `word`: kind "typo" (one letter misspelled) or "double" (the word repeats).
  * `recent` = the player's last words (used first, in order), `pool` = filler words.
- * The misspelled word lands in the first ~60% of the line, far from the caret (which starts at the end).
+ * The bad spot lands in the first ~60% of the line, far from the caret (which starts at the end).
+ * Returns null when the hole can't be built (a typo needs a letter with keyboard neighbours).
  */
-export function buildTypoHole(word, { recent = [], pool = [], maxChars = 72 } = {}) {
-  const t = makeTypo(word);
-  if (!t) return null;
+export function buildHole(word, { kind = "typo", recent = [], pool = [], maxChars = 72 } = {}) {
+  let bad;
+  if (kind === "double") bad = `${word} ${word}`;
+  else {
+    const t = makeTypo(word);
+    if (!t) return null;
+    bad = t.typo;
+  }
   const fill = pool.filter((w) => /^[a-z]{2,6}$/.test(w));
   const words = [];
-  let len = word.length;
+  let len = bad.length;
   const add = (w) => {
     if (!w || len + 1 + w.length > maxChars) return false;
     words.push(w);
@@ -53,15 +59,8 @@ export function buildTypoHole(word, { recent = [], pool = [], maxChars = 72 } = 
   const fixedWords = [...words];
   fixedWords.splice(slot, 0, word);
   const lineWords = [...words];
-  lineWords.splice(slot, 0, t.typo);
-  const start = lineWords.slice(0, slot).reduce((s, w) => s + w.length + 1, 0);
-  return {
-    line: lineWords.join(" "),
-    fixed: fixedWords.join(" "),
-    wordStart: start,
-    wordLen: word.length,
-    typoIndex: t.index,
-  };
+  lineWords.splice(slot, 0, bad);
+  return { kind, line: lineWords.join(" "), fixed: fixedWords.join(" ") };
 }
 
 /* ---------- Par: BFS over caret positions with this OS's moves ---------- */
@@ -86,27 +85,79 @@ function wordRight(s, p) {
   return p;
 }
 
-/** Fewest strokes from the line's end to a fixed line, plus the route (for the M2 replay). */
-export function optimalStrokes(hole) {
+const K = IS_MAC
+  ? { left: "←", right: "→", home: "⌘←", end: "⌘→", wl: "⌥←", wr: "⌥→", bs: "⌫", del: "⌦", dw: "⌥⌫" }
+  : { left: "←", right: "→", home: "Home", end: "End", wl: "Ctrl←", wr: "Ctrl→", bs: "⌫", del: "Del", dw: "Ctrl⌫" };
+
+/** The one-key deletes from caret `p`: [chip, text after, caret after]. */
+function deletes(s, p) {
+  const out = [];
+  if (p > 0) out.push([K.bs, s.slice(0, p - 1) + s.slice(p), p - 1]);
+  if (p < s.length) out.push([K.del, s.slice(0, p) + s.slice(p + 1), p]);
+  const w = wordLeft(s, p);
+  if (w < p - 1) out.push([K.dw, s.slice(0, w) + s.slice(p), w]);
+  return out;
+}
+
+/** What must be typed at caret `c` of `r` so it matches `nf` (normalized); null if nothing fits. */
+function insertFor(r, c, nf) {
+  if (norm(r) === nf) return "";
+  const a = r.slice(0, c).replace(/\s+/g, " ").replace(/^ /, "").toLowerCase();
+  const b = r.slice(c).replace(/\s+/g, " ").replace(/ $/, "").toLowerCase();
+  if (nf.length < a.length + b.length || !nf.startsWith(a) || !nf.endsWith(b)) return null;
+  const x = nf.slice(a.length, nf.length - b.length);
+  return norm(r.slice(0, c) + x + r.slice(c)) === nf ? x : null;
+}
+
+/**
+ * The fewest strokes from the line's end to the fixed line, and that route (for the replay):
+ * BFS over caret positions with this OS's moves, then one delete + typing at the goal.
+ * Route steps: { keys, strokes, text, caret } (state after the step).
+ */
+export function bestRoute(hole) {
   const s = hole.line;
   const L = s.length;
+  const nf = norm(hole.fixed);
   const dist = new Array(L + 1).fill(Infinity);
+  const prev = new Array(L + 1).fill(null);
   dist[L] = 0;
   const q = [L];
   while (q.length) {
     const p = q.shift();
-    for (const np of [p - 1, p + 1, 0, L, wordLeft(s, p), wordRight(s, p)]) {
+    const moves = [
+      [p - 1, K.left], [p + 1, K.right], [0, K.home], [L, K.end],
+      [wordLeft(s, p), K.wl], [wordRight(s, p), K.wr],
+    ];
+    for (const [np, keys] of moves) {
       if (np < 0 || np > L || dist[np] <= dist[p] + 1) continue;
       dist[np] = dist[p] + 1;
+      prev[np] = [p, keys];
       q.push(np);
     }
   }
-  const bad = hole.wordStart + hole.typoIndex;
-  return Math.min(
-    dist[bad + 1] + 2, // Backspace + the right letter
-    dist[bad] + 2, // Delete + the right letter
-    dist[hole.wordStart + hole.wordLen] + 1 + hole.wordLen, // delete-word + retype
-  );
+  let best = null;
+  for (let p = 0; p <= L; p++) {
+    if (dist[p] === Infinity || (best && dist[p] + 1 >= best.strokes)) continue;
+    for (const [keys, r, c] of deletes(s, p)) {
+      const x = insertFor(r, c, nf);
+      if (x === null) continue;
+      const strokes = dist[p] + 1 + x.length;
+      if (!best || strokes < best.strokes) best = { strokes, p, del: [keys, r, c], x };
+    }
+  }
+  if (!best) return { strokes: L * 2, route: [] }; // unreachable for built holes
+  const route = [];
+  for (let p = best.p; prev[p]; p = prev[p][0]) route.unshift({ keys: prev[p][1], strokes: 1, text: s, caret: p });
+  const [dk, r, c] = best.del;
+  route.push({ keys: dk, strokes: 1, text: r, caret: c });
+  if (best.x)
+    route.push({
+      keys: [...best.x].map((ch) => (ch === " " ? "␣" : ch)).join("-"),
+      strokes: best.x.length,
+      text: r.slice(0, c) + best.x + r.slice(c),
+      caret: c + best.x.length,
+    });
+  return { strokes: best.strokes, route };
 }
 
 export function grade(strokes, optimal) {
@@ -129,7 +180,7 @@ const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", 
 
 export function mountCursorGolf(host, { hole, onComplete } = {}) {
   injectStyles();
-  const optimal = optimalStrokes(hole);
+  const { strokes: optimal, route } = bestRoute(hole);
   const par = optimal + 2;
   let strokes = 0;
   let done = false;
@@ -141,8 +192,12 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
       <span class="cg-title">⛳ Cursor Golf</span>
       <span class="cg-score"></span>
     </div>
-    <div class="cg-hint">Fix the typo in the fewest keystrokes. The cursor starts at the end of the line.</div>
+    <div class="cg-hint">${
+      hole.kind === "double" ? "Delete the doubled word" : "Fix the typo"
+    } in the fewest keystrokes. The cursor starts at the end of the line.</div>
     <input class="cg-line" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" />
+    <div class="cg-line cg-replay" hidden><span class="cg-rtext"></span><span class="cg-ghost"></span></div>
+    <div class="cg-chips" hidden></div>
     <div class="cg-keys">${KEYS.map(([k, d]) => `<span><kbd>${k}</kbd> ${d}</span>`).join("")}</div>`;
   host.appendChild(root);
 
@@ -178,16 +233,50 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
     done = true;
     const g = grade(strokes, optimal);
     root.classList.add("cg-done");
-    scoreEl.textContent = `${g.grade} · ${strokes} strokes (par ${par})`;
+    scoreEl.textContent = `${g.grade} · you ${strokes} · best ${optimal} (par ${par})`;
     input.blur();
-    setTimeout(() => onComplete?.({ strokes, optimal, par, ...g }), 700);
+    timer = setTimeout(() => replay(() => onComplete?.({ strokes, optimal, par, ...g })), 600);
   });
+
+  // ≈1.5 s: a ghost caret runs the short route over the original line, one key chip per hop
+  let timer = 0;
+  function replay(then) {
+    const box = root.querySelector(".cg-replay");
+    const textEl = box.querySelector(".cg-rtext");
+    const ghost = box.querySelector(".cg-ghost");
+    const chipsEl = root.querySelector(".cg-chips");
+    if (!route.length) return then();
+    box.style.width = `${input.offsetWidth}px`;
+    input.hidden = true;
+    box.hidden = chipsEl.hidden = false;
+    chipsEl.innerHTML =
+      `<span class="cg-rlabel">Short route</span>` + route.map((st) => `<kbd>${st.keys}</kbd>`).join("");
+    const chips = [...chipsEl.querySelectorAll("kbd")];
+    const show = (text, caret) => {
+      textEl.textContent = text;
+      ghost.style.left = `calc(10px + ${caret}ch)`;
+    };
+    show(hole.line, hole.line.length);
+    const hop = Math.max(110, Math.min(300, 1500 / route.length));
+    let i = 0;
+    const step = () => {
+      if (!root.isConnected) return;
+      if (i === route.length) return void (timer = setTimeout(then, 600));
+      chips.forEach((c, j) => c.classList.toggle("cg-on", j === i));
+      chips[i].classList.add("cg-seen");
+      show(route[i].text, route[i].caret);
+      i++;
+      timer = setTimeout(step, hop);
+    };
+    timer = setTimeout(step, 250);
+  }
 
   return {
     input,
     focus,
     destroy() {
       done = true;
+      clearTimeout(timer);
       root.remove();
     },
   };
@@ -210,6 +299,16 @@ function injectStyles() {
 .cg-line:focus{outline:2px solid #3a78ff;outline-offset:1px}
 .cg-keys{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:.88rem}
 .cg-keys kbd{background:#222;color:#fff;border-radius:6px;padding:1px 7px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.cg-root [hidden]{display:none!important}
+.cg-replay{position:relative;white-space:pre;overflow:hidden;min-height:1.5em}
+.cg-ghost{position:absolute;top:6px;bottom:6px;width:2px;margin-left:-1px;background:#3a78ff;
+  box-shadow:0 0 6px #3a78ff;transition:left .12s ease-out}
+.cg-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;font-size:.9rem}
+.cg-rlabel{font-weight:700;opacity:.7;margin-right:4px}
+.cg-chips kbd{background:#eee;color:#888;border-radius:6px;padding:1px 7px;
+  font-family:ui-monospace,Menlo,Consolas,monospace;transition:background .1s,color .1s}
+.cg-chips kbd.cg-seen{background:#cfe3cf;color:#0b4f0b}
+.cg-chips kbd.cg-on{background:#0b4f0b;color:#fff}
 .cg-done{border-color:#d8a400}
 .cg-done .cg-score{color:#0b4f0b}`;
   document.head.appendChild(st);
