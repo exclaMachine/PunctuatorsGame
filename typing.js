@@ -1500,7 +1500,7 @@ function endGolfLesson(r) {
   STATE.golf = null;
   STATE.score += r.points;
   HUD.score.textContent = STATE.score;
-  showFoundToast(`${r.grade} +${r.points}`);
+  showFoundToast(`${r.grade} +${r.points}${r.eagleStreak > 1 ? ` · ${r.eagleStreak} eagles in a row` : ""}`);
   // fixing the word counts as typing it: the hero fires (streak untouched)
   STATE.buffer = STATE.current;
   rememberWord(STATE.current);

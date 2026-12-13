@@ -98,7 +98,7 @@ For hanging indents (Works Cited) use a draggable ruler, since Ctrl/⌘+T can't 
 New line vs. new paragraph. Matters for block quotes, poetry quotations and keeping an address block
 together; show the ↵ vs ¶ marks side by side.
 
-## 6. Cursor golf — M1–M2 **BUILT** (a random Typow! pop-up)
+## 6. Cursor golf — M1–M3 **BUILT** (a random Typow! pop-up)
 
 **The lesson:** students fix a typo ten words back by holding ← (or reaching for the mouse). Word-jumps,
 line-ends and delete-a-word get there in a handful of keys. **The wrong way fails visibly:** every
@@ -180,12 +180,27 @@ optimal + 2**, so playing it perfectly is an eagle:
 The typing streak is untouched: a hole never breaks or extends it. The replay shows the optimal route,
 so "how did I miss 6 strokes" is answered on screen.
 
+### Feel: sounds and the eagle streak
+
+- **Sounds** (`sounds/golf/`, fetched by `fetch-golf-sounds.sh`; CC0 Freesound clips, credited in
+  `sounds/CREDITS.md`): the fixing keystroke plays **putt** (strike, roll, rattle in the cup); an Eagle
+  adds **cheer** (a golf gallery) 0.9 s later, once the ball has dropped. Played through Web Audio so the
+  delayed cheer is scheduled inside the keystroke's gesture (Safari's autoplay rule). A missing file
+  stays silent. `mountCursorGolf(el, { sound: false })` mutes them.
+- **The best round = the eagle streak**, per OS (Mac vs everything else, since the keys differ):
+  eagles in a row, any non-eagle resets it to 0. Saved in `localStorage["cursorGolf.eagleStreak"]` as
+  `{ mac: { streak, best }, other: { … } }`. The card shows `🦅 Eagle streak N · best M` under the title
+  when a streak is running, updates it on the finish (`· new best!` when a streak of 2+ beats the
+  record), or shows `Eagle streak ended at N`. Typow!'s toast adds `· N eagles in a row` from 2 up.
+  `persist: false` skips it.
+
 ### Hosting in Typow!
 
 - **Module:** `cursor-golf.js` exports `buildHole(word, { kind, recent, pool })` (kind `"typo"` or
   `"double"`; returns `{ kind, line, fixed }` or null) and `mountCursorGolf(el, { hole, onComplete })`,
   following the `shifting-paper.js` pattern. It injects its own styles, `destroy()` removes everything
-  (and cancels a running replay), and `onComplete({ strokes, optimal, par, grade, points })` fires
+  (and cancels a running replay), and `onComplete({ strokes, optimal, par, grade, points, eagleStreak,
+  bestStreak })` fires
   after the replay. The host calls `buildHole` (Typow! owns the word list and `STATE.recent`). The
   module only plays the hole. A standalone page can come later.
 - **Input routing:** while a hole is active, Typow!'s capture-phase `keydown` handler returns early
@@ -206,7 +221,7 @@ so "how did I miss 6 strokes" is answered on screen.
 |---|---|
 | **M1** — **BUILT** | `cursor-golf.js` with typo holes, the native input, stroke counter, BFS par and grade toast; Typow! hosts it with the shared lesson roll + `?lesson=` override; the hero fires on completion; the line built from `STATE.recent` (pulled forward from M2). |
 | **M2** — **BUILT** | The ghost-caret replay with key chips (`bestRoute` returns the route); doubled-word holes; the par search made generic over hole types. |
-| **M3** | Feel: hole sounds (a putt on the final keystroke, a cheer for an eagle) and a "best round" saved per OS in `localStorage`. |
+| **M3** — **BUILT** | Feel: the putt and eagle-cheer clips (`fetch-golf-sounds.sh`) and the per-OS eagle streak as the "best round". |
 
 ## 7. Undo/redo as rewinding time — designed
 

@@ -162,3 +162,16 @@ is Peter Isotalo's former Commons username; credited as recorded on each file.
 | /ɝ/ | er | En-us-er (American English "er") | Dvortygirl | CC BY-SA 3.0 |
 
 Re-fetch / re-trim with `fetch-phoneme-samples.sh` (edit a row's start/dur to change the window).
+
+---
+
+# Bundled Cursor Golf sound credits
+
+`sounds/golf/<slug>.mp3`, used by Cursor Golf (`cursor-golf.js`, a Typow! lesson). Commons has no
+golf-putt recording, so both come from **Freesound**, CC0 only. Fetched and trimmed by
+`fetch-golf-sounds.sh` (edit a row's start/dur to change the window).
+
+| Slug | Plays | Source | Author | License |
+| --- | --- | --- | --- | --- |
+| putt | on the fixing keystroke | [Minigolf putt, right into the hole!](https://freesound.org/people/pfranzen/sounds/512505/) | pfranzen | CC0 |
+| cheer | after the putt, on an Eagle | [R19-35-Golf Crowd Reacts to Good Shot](https://freesound.org/people/craigsmith/sounds/486219/) | craigsmith | CC0 |

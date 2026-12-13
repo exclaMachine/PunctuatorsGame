@@ -42,7 +42,7 @@ doc — never here. When a feature ships, update the status line; don't append a
   and the alphabet-restoring goal remain. [doc](docs/asp-ostrophe.md)
 - **Paper Formatting games** — `shifting-paper.html` + `shifting-paper.js` (mountable module) —
   shortcut games for college writers, spun off Typow!. The Shifting Paper (page breaks) built,
-  standalone and not yet linked from the hub or hosted in Typow!; Cursor golf M1–M2 built as a
+  standalone and not yet linked from the hub or hosted in Typow!; Cursor golf M1–M3 built as a
   random Typow! pop-up (`cursor-golf.js`); five more designed.
   [doc](docs/paper-formatting.md)
 - **Wordshape** — `wordshape.html` _(not yet created)_; dev tool `wordshape-draw.html` — draw a word's

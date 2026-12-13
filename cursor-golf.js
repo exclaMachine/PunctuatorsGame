@@ -169,6 +169,60 @@ export function grade(strokes, optimal) {
   return { grade: "Over par", points: 5 };
 }
 
+/* ---------- Feel: hole sounds + the eagle streak ---------- */
+
+// Real CC0 clips fetched by fetch-golf-sounds.sh; a missing file just stays silent. Web Audio (not
+// <audio>) so the cheer can be scheduled from inside the final keystroke's gesture (Safari autoplay).
+const SOUND_DIR = new URL("./sounds/golf/", import.meta.url);
+let audio = null; // { ctx, buffers: Map<name, AudioBuffer> }, shared by every hole
+function loadSounds() {
+  if (audio) return audio;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  audio = { ctx: new AC(), buffers: new Map() };
+  for (const name of ["putt", "cheer"])
+    fetch(new URL(`${name}.mp3`, SOUND_DIR))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)))
+      .then((b) => audio.ctx.decodeAudioData(b))
+      .then((buf) => audio.buffers.set(name, buf))
+      .catch(() => {});
+  return audio;
+}
+function play(name, delay = 0, volume = 1) {
+  const buf = audio?.buffers.get(name);
+  if (!buf) return;
+  const src = audio.ctx.createBufferSource();
+  src.buffer = buf;
+  const gain = audio.ctx.createGain();
+  gain.gain.value = volume;
+  src.connect(gain).connect(audio.ctx.destination);
+  src.start(audio.ctx.currentTime + delay);
+}
+
+// The "best round": eagles in a row, kept per OS (the keys differ, so the records do too).
+const STREAK_KEY = "cursorGolf.eagleStreak";
+const OS = IS_MAC ? "mac" : "other";
+function readStreaks() {
+  try {
+    return JSON.parse(localStorage.getItem(STREAK_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+export function loadStreak() {
+  return { streak: 0, best: 0, ...readStreaks()[OS] };
+}
+/** Record one hole; returns { streak, best, prev, newBest }. */
+export function recordHole(eagle) {
+  const { streak: prev, best } = loadStreak();
+  const streak = eagle ? prev + 1 : 0;
+  const s = { streak, best: Math.max(best, streak) };
+  try {
+    localStorage.setItem(STREAK_KEY, JSON.stringify({ ...readStreaks(), [OS]: s }));
+  } catch {}
+  return { ...s, prev, newBest: streak > best };
+}
+
 /* ---------- The hole ---------- */
 
 const KEYS = IS_MAC
@@ -178,8 +232,9 @@ const KEYS = IS_MAC
 const norm = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn", "OS"]);
 
-export function mountCursorGolf(host, { hole, onComplete } = {}) {
+export function mountCursorGolf(host, { hole, onComplete, sound = true, persist = true } = {}) {
   injectStyles();
+  const snd = sound ? loadSounds() : null;
   const { strokes: optimal, route } = bestRoute(hole);
   const par = optimal + 2;
   let strokes = 0;
@@ -192,6 +247,7 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
       <span class="cg-title">⛳ Cursor Golf</span>
       <span class="cg-score"></span>
     </div>
+    <div class="cg-streak" hidden></div>
     <div class="cg-hint">${
       hole.kind === "double" ? "Delete the doubled word" : "Fix the typo"
     } in the fewest keystrokes. The cursor starts at the end of the line.</div>
@@ -203,6 +259,15 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
 
   const input = root.querySelector(".cg-line");
   const scoreEl = root.querySelector(".cg-score");
+  const streakEl = root.querySelector(".cg-streak");
+  const showStreak = (text) => {
+    streakEl.textContent = text;
+    streakEl.hidden = !text;
+  };
+  if (persist) {
+    const { streak, best } = loadStreak();
+    if (streak) showStreak(`🦅 Eagle streak ${streak} · best ${best}`);
+  }
   input.value = hole.line;
   input.size = Math.max(20, hole.line.length + 2);
   const showScore = () => (scoreEl.textContent = `Strokes ${strokes} · Par ${par}`);
@@ -217,6 +282,7 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
 
   input.addEventListener("keydown", (e) => {
     if (done) return e.preventDefault();
+    if (snd && snd.ctx.state !== "running") snd.ctx.resume(); // inside a gesture, so it may start
     if (MODIFIERS.has(e.key)) return;
     if (e.key === "Enter" || e.key === "Tab") e.preventDefault();
     strokes++;
@@ -232,10 +298,24 @@ export function mountCursorGolf(host, { hole, onComplete } = {}) {
     if (done || norm(input.value) !== norm(hole.fixed)) return;
     done = true;
     const g = grade(strokes, optimal);
+    const eagle = strokes <= optimal;
+    // the final keystroke is the putt; an eagle gets the gallery once the ball has dropped
+    play("putt", 0, 0.9);
+    if (eagle) play("cheer", 0.9, 0.8);
+    let st = null;
+    if (persist) {
+      st = recordHole(eagle);
+      if (eagle)
+        showStreak(
+          `🦅 Eagle streak ${st.streak} · best ${st.best}${st.newBest && st.streak > 1 ? " · new best!" : ""}`,
+        );
+      else if (st.prev) showStreak(`Eagle streak ended at ${st.prev} · best ${st.best}`);
+    }
     root.classList.add("cg-done");
     scoreEl.textContent = `${g.grade} · you ${strokes} · best ${optimal} (par ${par})`;
     input.blur();
-    timer = setTimeout(() => replay(() => onComplete?.({ strokes, optimal, par, ...g })), 600);
+    const result = { strokes, optimal, par, ...g, eagleStreak: st?.streak ?? 0, bestStreak: st?.best ?? 0 };
+    timer = setTimeout(() => replay(() => onComplete?.(result)), 600);
   });
 
   // ≈1.5 s: a ghost caret runs the short route over the original line, one key chip per hop
@@ -294,6 +374,7 @@ function injectStyles() {
 .cg-title{font-weight:800;font-size:1.15rem;color:#0b4f0b}
 .cg-score{font-weight:700;font-variant-numeric:tabular-nums}
 .cg-hint{font-size:.9rem;opacity:.75;margin:4px 0 10px}
+.cg-streak{font-size:.9rem;font-weight:700;color:#8a6a00;margin-top:2px}
 .cg-line{display:block;max-width:100%;box-sizing:border-box;font:600 20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   padding:8px 10px;border:1px solid #bbb;border-radius:8px;background:#fafafa;color:#111;caret-color:#d22;cursor:default}
 .cg-line:focus{outline:2px solid #3a78ff;outline-offset:1px}
