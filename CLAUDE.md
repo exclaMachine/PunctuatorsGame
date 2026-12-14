@@ -63,7 +63,8 @@ doc — never here. When a feature ships, update the status line; don't append a
 - **Specimen Lab** (Exquisite Corpse) — `exquisite-corpse-rummy.html` — Rummikub-style monster-parts
   card game. [doc](docs/exquisite-corpse.md)
 - **Spin Nids** — `SpinNidIndex.html` — rotatable ambigram-tile word game. [doc](docs/spin-nids.md)
-- **Write. Right!** — `WriteRight.html` — sentence-building card game. [doc](docs/write-right.md)
+- **Write. Right!** — `WriteRight.html` — sentence-building card game. Point-target ending, drawing
+  gallery and score count-up planned, not built. [doc](docs/write-right.md)
 - **The Prescriptivist's Gauntlet** — `Prescriptivist.html` — transcribe sentences under stacking
   linguistic "laws". [doc](docs/prescriptivist.md)
 
