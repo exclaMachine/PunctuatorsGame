@@ -12,7 +12,10 @@ A single-file HTML card game (`WriteRight.html`) built with vanilla HTML/CSS/JS 
 - When a sentence is completed, the player who finished it draws it on the in-browser canvas while others guess
 - The player who completed the sentence earns points equal to the sum of all cards played in that sentence
 - A completed slot is immediately replaced with a fresh empty slot
-- Game ends when the deck runs out and all hands are empty
+- **First to the point target wins** (picked at setup: 50 / 75 / 100, default 75). The deck never runs
+  dry — `commit()` reshuffles the discards — so the game ends on score: `ackScore()` checks
+  `targetReached()` after each score reveal (points only change in `endDrawing()`), highest score wins.
+  Sizing: a sentence is four 1–9 pt cards (≈20 avg), so 100 ≈ 5 drawn sentences for the winner.
 
 ## Card Types
 
@@ -57,26 +60,11 @@ The app uses a manual `render()` function that tears down and rebuilds `#app` in
 - Slot positions are keyed as `n1`, `v`, `p`, `n2` internally
 - The deck is 18 cards: 2× each of 9 card definitions (4 noun types, 2 verb types, 2 prep types, 1 wild)
 
-## Planned (not built)
+## Kept drawings & score count-up
 
-1. **Play to a point target instead of until the deck runs out.** The deck-out ending never actually
-   fires: `commit()` reshuffles the discard pile into the deck when it empties, so hands never run dry
-   and the game never reaches `end`. Keep the reshuffle (it's what makes an endless deck work) and end
-   on score instead:
-   - Setup screen gets a **target picker: 50 / 75 / 100, default 75.** Sizing: a sentence is four
-     cards at 1–9 pts (≈20 avg) and the drawer takes it all, so 100 ≈ 5 drawn sentences for the winner.
-     That's ~15–20 min with 2 players but 30+ with 4, so 100 is the "long game" option, not the default.
-   - Check after each score reveal (`ackScore`); if anyone is at or over the target, go to `end`, and
-     the highest score wins. The no-draw penalty can push a non-drawer over too, which is fine.
-   - Show the target on the scoreboard (e.g. a thin progress bar under each player chip, or
-     "32 / 75"), and put it in the empty `deck-row` in `rGame`.
-   - Remove the deck/hands-empty checks in `advTurn`/`ackScore`, and update the "Game ends when…" rule above.
-2. **Keep the drawings.** `endDrawing()` removes the overlay and the picture is lost. Before removing
-   it, save `canvas.toDataURL()` (downscaled, e.g. 320px wide JPEG, to keep memory sane) together with the
-   sentence, drawer and points into `G.gallery`.
-   - **Score reveal** shows that drawing above "+N pts", framed like a card.
-   - **Game Over** gets a gallery of every drawing with its sentence and artist under the final table.
-   - If the drawer didn't draw, store no image; the entry shows the sentence with a "no drawing" placeholder.
-3. **Score count-up.** On the score reveal, animate the big "+N pts" counting up from 0 (~600ms, with a
-   tick on the existing SFX), then tick the drawer's total up to its new value. Skip the animation on
-   `PREFERS_REDUCED`. On a no-draw penalty, count up each other player's share instead.
+- `endDrawing()` snapshots the canvas (`snapDrawing()`: ≤320px-wide JPEG, taken *before* the overlay is
+  removed) into `G.gallery` as `{img, sent, by, pts}`; `img` is null when nothing was drawn.
+  `galCard()` renders one entry — big and tilted on the score reveal, in a grid on Game Over.
+- `endDrawing()` also saves `G.prevScores`. The score reveal renders totals at their old value and
+  `countUp()` animates the big "+N" first, then every changed total (with `SFX.countTick`); it jumps
+  straight to the final number on `PREFERS_REDUCED`.

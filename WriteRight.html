@@ -397,6 +397,36 @@
       .pts-big     { font-size: 1.5rem !important; }
       .end-sc h2   { font-size: 1rem !important; }
     }
+
+    /* Point-target progress: a thin bar along the bottom of each score chip. */
+    .chip { position: relative; overflow: hidden; }
+    .chip .of { font-size: .45rem; opacity: .6; }
+    .chip .prog { position: absolute; left: 0; bottom: 0; height: 3px; transition: width .4s; }
+    .deck-row { flex-wrap: wrap; }
+    .deck-row span { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* Kept drawings: score-reveal frame + Game Over gallery. Pictures stay smooth, not pixelated. */
+    .gal-card {
+      background: var(--paper); border: 3px solid var(--dark); box-shadow: var(--shadow);
+      padding: 8px; margin: 0; text-align: center;
+    }
+    .gal-big { max-width: 360px; margin: 14px auto 0; transform: rotate(-1deg); }
+    .gal-card img { display: block; width: 100%; height: auto; border: 2px solid var(--dark); image-rendering: auto; background: #fff; }
+    .gal-none {
+      aspect-ratio: 4/3; display: flex; align-items: center; justify-content: center;
+      border: 2px dashed #bbb; color: #bbb; font-size: .55rem;
+    }
+    .gal-card figcaption { font-size: .5rem; line-height: 1.6; margin-top: 8px; color: #444; }
+    .gal-by { display: block; color: #888; margin-top: 4px; }
+    .gal-h { font-size: .8rem; margin: 28px 0 12px; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .gallery .gal-card:nth-child(odd)  { transform: rotate(-1deg); }
+    .gallery .gal-card:nth-child(even) { transform: rotate(1deg); }
+
+    /* Score count-up: a little pop when a number lands. */
+    .cu-pop { display: inline-block; animation: cuPop .3s ease-out; }
+    @keyframes cuPop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .cu-pop { animation: none; } }
   </style>
 </head>
 <body>
@@ -563,7 +593,7 @@ let DS = {drawing:false,lx:0,ly:0,color:'#1a1a2e',size:5,tool:'pen',hist:[]};
 // ══════════════════════ GAME STATE ══════════════════════
 let G = null;
 
-function newGame(names) {
+function newGame(names, target) {
   const deck = buildDeck();
   const players = names.map((name,i) => ({
     id:i, name, hand:[], score:0,
@@ -580,6 +610,9 @@ function newGame(names) {
     wildPos:null, wildWord:'', wordInput:'',
     doneSlot:null, lastCards:[], ptsEarned:0,
     log:'', timerInt:null, timerSecs:60,
+    target: target || 75,   // first to this many points ends the game (checked in ackScore)
+    gallery: [],            // every drawing round: {img, sent, by, pts} — img is null if nothing was drawn
+    prevScores: [],         // scores before the last round, for the score-reveal count-up
   };
 }
 
@@ -768,11 +801,27 @@ function tickTimer() {
   }
 }
 
+// Downscaled JPEG of the drawing canvas, kept for the score reveal and the Game Over gallery.
+function snapDrawing() {
+  const cv = document.getElementById('draw-canvas');
+  if (!cv || !cv.width || !cv.height) return null;
+  const w = Math.min(320, cv.width), h = Math.round(cv.height * w / cv.width);
+  const small = document.createElement('canvas');
+  small.width = w; small.height = h;
+  const sx = small.getContext('2d');
+  sx.fillStyle = '#fff'; sx.fillRect(0, 0, w, h);
+  sx.drawImage(cv, 0, 0, w, h);
+  try { return small.toDataURL('image/jpeg', 0.8); } catch (e) { return null; }
+}
+
 function endDrawing() {
   clearInterval(G.timerInt);
+  const img = DS.hasDrawn ? snapDrawing() : null;   // grab it before the overlay is torn down
   document.querySelectorAll('.draw-ov').forEach(e=>e.remove());
   G.drawerDrew = DS.hasDrawn;
   G.drawerId   = G.ci;
+  G.prevScores = G.players.map(p => p.score);
+  G.gallery.push({img, sent: buildSent(G.doneSlot), by: G.ci, pts: G.ptsEarned});
   if (DS.hasDrawn) {
     SFX.scorePoints();
     cp().score += G.ptsEarned;
@@ -791,23 +840,22 @@ function endDrawing() {
   render();
 }
 
+// The deck never runs dry (commit() reshuffles the discards), so the game ends on score:
+// points only change in endDrawing(), so this is the one place to check the target.
+function targetReached() { return G.players.some(p => p.score >= G.target); }
+
 function ackScore() {
-  G.phase='game'; advTurn();
-  if (G.phase!=='end') {
-    const any = G.players.some(p=>p.hand.length>0)||G.deck.length>0;
-    if (!any) G.phase='end';
-  }
+  G.phase = targetReached() ? 'end' : 'game';
+  if (G.phase === 'game') advTurn();
   render();
 }
 
 function advTurn() {
   G.ci = (G.ci+1) % G.players.length;
   G.log = '';
-  const any = G.players.some(p=>p.hand.length>0)||G.deck.length>0;
-  if (!any) G.phase='end';
 }
 
-function skipTurn() { G.selId=null; G.log=''; advTurn(); if(G.phase!=='end')G.phase='game'; render(); }
+function skipTurn() { G.selId=null; G.log=''; advTurn(); G.phase='game'; render(); }
 
 function cancelPlay() {
   SFX.cancel();
@@ -888,7 +936,32 @@ const SFX = {
     const ac = getAC(), t = ac.currentTime;
     _tone(ac, t, 440, 'sine', 0.1, 0.12, 280);
   },
+  countTick(step) {   // rising blip for the score count-up
+    const ac = getAC(), t = ac.currentTime;
+    _tone(ac, t, 700 + Math.min(step, 30) * 18, 'square', 0.03, 0.05);
+  },
 };
+
+// Animate el's number from `from` to `to` (fmt renders the text). Ticks at most every 50ms.
+// Calls done() when finished; jumps straight to the end on prefers-reduced-motion.
+function countUp(el, from, to, dur, fmt, done) {
+  if (!el) { if (done) done(); return; }
+  if (PREFERS_REDUCED || from === to) { el.textContent = fmt(to); if (done) done(); return; }
+  const t0 = performance.now();
+  let shown = from, lastTick = 0, steps = 0;
+  el.textContent = fmt(from);
+  (function frame(now) {
+    if (!el.isConnected) return;   // the screen moved on mid-animation
+    const k = Math.min(1, (now - t0) / dur);
+    const v = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));   // ease-out
+    if (v !== shown) {
+      shown = v; el.textContent = fmt(v);
+      if (now - lastTick >= 50) { SFX.countTick(steps++); lastTick = now; }
+    }
+    if (k < 1) requestAnimationFrame(frame);
+    else { el.classList.add('cu-pop'); if (done) done(); }
+  })(t0);
+}
 
 // ══════════════════════ CANVAS ══════════════════════
 function initCanvas() {
@@ -978,7 +1051,8 @@ function render() {
 }
 
 // ── Setup ──
-let SS = {n:2, names:['','','','']};
+let SS = {n:2, names:['','','',''], target:75};
+const TARGETS = [50, 75, 100];   // ~20 pts per drawn sentence, so 100 ≈ 5 drawings for the winner
 function rSetup(app) {
   const box=mk('div','setup-box');
   box.innerHTML=`
@@ -995,9 +1069,14 @@ function rSetup(app) {
           oninput="SS.names[${i}]=this.value" maxlength=20>
       </div>`).join('')}
     </div>
+    <strong>Play to how many points?</strong>
+    <div class="pc-btns" style="margin-top:8px">
+      ${TARGETS.map(t=>`<button class="btn ${SS.target===t?'btn-sel':''}" onclick="setTarget(${t})">${t}${t===100?' (long)':''}</button>`).join('')}
+    </div>
     <div class="hint">
       <strong>${ic('pin',14)} Card rules:</strong> Play any matching card to any open slot position in any sentence — no set order!
       Complete a sentence (Noun + Verb + Prep + Noun) to trigger the drawing round.
+      First to ${SS.target} points wins!
     </div>
     <div style="text-align:center;margin-top:20px">
       <button class="btn btn-accent btn-lg" onclick="go()">Start Game! ${ic('rocket',18)}</button>
@@ -1005,9 +1084,10 @@ function rSetup(app) {
   app.appendChild(box);
 }
 function setPC(n) { SS.n=n; render(); }
+function setTarget(t) { SS.target=t; render(); }
 function go() {
   const names = SS.names.slice(0,SS.n).map((n,i)=>n.trim()||`Player ${i+1}`);
-  newGame(names); render();
+  newGame(names, SS.target); render();
 }
 
 // ── Game ──
@@ -1019,7 +1099,8 @@ function rGame(app) {
   sb.innerHTML=G.players.map(p=>`
     <div class="chip${p.id===G.ci?' active':''}">
       <span style="color:${p.id===G.ci?'#fff':p.color}">${p.id===G.ci?'▶ ':''}${x(p.name)}</span>
-      <span class="pts">${p.score}pt${p.score!==1?'s':''}</span>
+      <span class="pts">${p.score}<span class="of">/${G.target}</span></span>
+      <span class="prog" style="width:${Math.min(100,p.score/G.target*100)}%;background:${p.color}"></span>
     </div>`).join('');
   app.appendChild(sb);
 
@@ -1033,6 +1114,8 @@ function rGame(app) {
   }
 
   const dr=mk('div','deck-row');
+  dr.innerHTML=`<span>${ic('trophy',16)} First to <b>${G.target}</b> wins</span>
+    <span>${ic('palette',16)} Drawings: <b>${G.gallery.length}</b></span>`;
   app.appendChild(dr);
 
   // Slots
@@ -1227,20 +1310,26 @@ function rScore(app) {
   const drawer = G.players[G.drawerId];
   const sc = G.lastCards || [];
   const s = mk('div','score-rv');
+  const shot = G.gallery[G.gallery.length-1];
+  // Totals render at their OLD value (data-from) and count up to the new one after the big number.
+  const total = (p, sz) => `<strong class="cu-total" data-from="${G.prevScores[p.id] ?? p.score}" data-to="${p.score}"
+    style="font-family:'Press Start 2P';font-size:${sz}">${G.prevScores[p.id] ?? p.score}pts</strong>`;
   let headline, ptLine;
   if (G.drawerDrew) {
     headline = `<p style="margin-top:6px"><strong style="color:${drawer.color}">${x(drawer.name)}</strong> drew it — all points go to the drawer!</p>`;
-    ptLine   = `<p style="color:#555;margin-top:12px">${x(drawer.name)}'s total: <strong style="font-family:'Press Start 2P';font-size:.85rem">${drawer.score}pts</strong></p>`;
+    ptLine   = `<p style="color:#555;margin-top:12px">${x(drawer.name)}'s total: ${total(drawer,'.85rem')}</p>`;
   } else {
     const others = G.players.filter(p => p.id !== drawer.id);
     const share  = Math.floor(G.ptsEarned / others.length);
     headline = `<p style="margin-top:6px"><strong style="color:${drawer.color}">${x(drawer.name)}</strong> didn't draw — everyone else gets ${share} pts each!</p>`;
-    ptLine   = others.map(p=>`<p style="color:#555;margin-top:4px">${x(p.name)}: <strong style="font-family:'Press Start 2P';font-size:.75rem">${p.score}pts</strong></p>`).join('');
+    ptLine   = others.map(p=>`<p style="color:#555;margin-top:4px">${x(p.name)}: ${total(p,'.75rem')}</p>`).join('');
   }
+  const over = targetReached();
   s.innerHTML=`
     <h2>${ic('trophy',20)} Points Scored!</h2>
     ${headline}
-    <div class="pts-big">+${G.ptsEarned} pts</div>
+    ${shot ? galCard(shot, true) : ''}
+    <div class="pts-big" id="pts-big">+${PREFERS_REDUCED ? G.ptsEarned : 0} pts</div>
     <p style="color:#555;margin-bottom:8px">Cards in that sentence:</p>
     <div class="cards-sc">
       ${sc.map(c=>`<span class="sc-chip" style="background:#fff;border-color:${G.players[c.by]?.color||'#333'}">
@@ -1249,9 +1338,26 @@ function rScore(app) {
     </div>
     ${ptLine}
     <div style="margin-top:20px">
-      <button class="btn btn-green btn-lg" onclick="ackScore()">▶ Next Player's Turn</button>
+      <button class="btn btn-green btn-lg" onclick="ackScore()">${over ? ic('trophy',16)+' See Final Scores' : "▶ Next Player's Turn"}</button>
     </div>`;
   app.appendChild(s);
+
+  // Count-up: the big "+N" first, then every changed total together.
+  countUp(document.getElementById('pts-big'), 0, G.ptsEarned, 650, v => `+${v} pts`, () => {
+    s.querySelectorAll('.cu-total').forEach(el =>
+      countUp(el, +el.dataset.from, +el.dataset.to, 450, v => `${v}pts`));
+  });
+}
+
+// One drawing as a framed card: the picture (or a "no drawing" placeholder), sentence and artist.
+function galCard(g, big) {
+  const p = G.players[g.by];
+  return `<figure class="gal-card${big?' gal-big':''}">
+    ${g.img ? `<img src="${g.img}" alt="${x(p.name)}'s drawing of ${x(g.sent)}">`
+            : `<div class="gal-none">no drawing</div>`}
+    <figcaption>"${x(g.sent)}"
+      <span class="gal-by"><span style="color:${p.color}">${x(p.name)}</span> · ${g.pts}pts</span></figcaption>
+  </figure>`;
 }
 
 // ── End ──
@@ -1270,7 +1376,9 @@ function rEnd(app) {
           <span class="fp">${p.score}pts</span>
         </div>`).join('')}
     </div>
-    <button class="btn btn-accent btn-lg" onclick="resetGame()">${ic('reload',16)} Play Again</button>`;
+    <button class="btn btn-accent btn-lg" onclick="resetGame()">${ic('reload',16)} Play Again</button>
+    ${G.gallery.length ? `<h3 class="gal-h">${ic('palette',16)} The Gallery</h3>
+      <div class="gallery">${G.gallery.map(g => galCard(g)).join('')}</div>` : ''}`;
   app.appendChild(s);
 }
 
