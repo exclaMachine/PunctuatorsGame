@@ -64,7 +64,7 @@ doc — never here. When a feature ships, update the status line; don't append a
   card game. [doc](docs/exquisite-corpse.md)
 - **Spin Nids** — `SpinNidIndex.html` — rotatable ambigram-tile word game. [doc](docs/spin-nids.md)
 - **Write. Right!** — `WriteRight.html` — sentence-building card game. Point-target ending, drawing
-  gallery and score count-up built. [doc](docs/write-right.md)
+  gallery and score count-up built; action cards designed (M1–M3), not built. [doc](docs/write-right.md)
 - **The Prescriptivist's Gauntlet** — `Prescriptivist.html` — transcribe sentences under stacking
   linguistic "laws". [doc](docs/prescriptivist.md)
 
