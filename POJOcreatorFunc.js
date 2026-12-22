@@ -4,6 +4,7 @@ const roundWordsSingle = require("./roundLetters.js");
 
 let bIsOnlyChangedWords = false;
 
+// NOTE: build-spanish-ambigrams.js keeps its own copies of AmbigramSpanishPairs and AmbigramPairs.
 let AmbigramSpanishPairs = {
   a: ["é", "e", "v", "h"], // a ↔ e, v, h
   á: ["é", "e", "v", "h"],
@@ -653,117 +654,6 @@ const ambigram = (word, pairs, wordSet) => {
   return results.size ? Array.from(results) : false;
 };
 
-// Cross-language ambigram:
-// - supports multi-output pairs
-// - supports digraph input keys ("uu", "nn")
-// - supports multi-letter output segments
-// - produces ALL possible results
-// - reverses segments (ambigram behavior)
-// - filters against targetSet (e.g., Spanish words)
-const ambigramCrossLang = (word, pairs, targetSet) => {
-  const lower = word.toLowerCase();
-  const len = lower.length;
-
-  // normalize pairs into Map<string, string[]>
-  const map = new Map();
-  for (const key in pairs) {
-    const val = pairs[key];
-    map.set(key, Array.isArray(val) ? val : [val]);
-  }
-
-  const results = new Set();
-
-  const dfs = (pos, segments) => {
-    if (pos === len) {
-      // 180° flip: reverse the glyph segments
-      const candidate = segments.slice().reverse().join("");
-      if (targetSet.has(candidate)) {
-        results.add(candidate);
-      }
-      return;
-    }
-
-    // Try 2-letter input digraphs first (like "uu", "nn")
-    if (pos + 1 < len) {
-      const digraph = lower.slice(pos, pos + 2);
-      if (map.has(digraph)) {
-        const outs = map.get(digraph);
-        for (const out of outs) {
-          segments.push(out);
-          dfs(pos + 2, segments);
-          segments.pop();
-        }
-      }
-    }
-
-    // Then try single-letter mapping
-    const ch = lower[pos];
-    if (!map.has(ch)) return; // dead path
-
-    const outs = map.get(ch);
-    for (const out of outs) {
-      segments.push(out);
-      dfs(pos + 1, segments);
-      segments.pop();
-    }
-  };
-
-  dfs(0, []);
-
-  return results.size ? Array.from(results) : false;
-};
-
-// assumes AmbigramPairs is defined above
-// let AmbigramPairs = { ... };
-
-/**
- * CreateEnglishToSpanishAmbigramsJS
- *
- * @param {string} jsName          - output JS filename
- * @param {object} pairs           - AmbigramPairs mapping
- * @param {string[]|null} startLetters - optional array of starting letters to process (e.g. ['a','b','c'])
- */
-const CreateEnglishToSpanishAmbigramsJS = (
-  jsName,
-  pairs,
-  startLetters = null,
-) => {
-  const engFile = "2of12.txt";
-  const espFile = "2of12Espagnol.txt";
-
-  const engRaw = fs.readFileSync(engFile, "utf8").split(/\r?\n/);
-  const espRaw = fs.readFileSync(espFile, "utf8").split(/\r?\n/);
-
-  let engWords = engRaw.map((w) => w.trim().toLowerCase()).filter(Boolean);
-  const espWords = espRaw.map((w) => w.trim().toLowerCase()).filter(Boolean);
-
-  const spanishSet = new Set(espWords);
-
-  // If doing chunks, filter English words by starting letter
-  if (startLetters && startLetters.length) {
-    const firstLetterSet = new Set(startLetters.map((c) => c.toLowerCase()));
-    engWords = engWords.filter((w) => firstLetterSet.has(w[0]));
-  }
-
-  const resultMap = {};
-
-  for (const word of engWords) {
-    const list = ambigramCrossLang(word, pairs, spanishSet);
-    if (list && list.length) {
-      resultMap[word] = list; // array of Spanish words reachable by ambigram flip
-    }
-  }
-
-  const content =
-    `const data = ${JSON.stringify(resultMap, null, 2)};\n\n` +
-    `export default data;\n`;
-
-  fs.writeFileSync(jsName, content, "utf-8");
-  console.log(
-    `Successfully created ${jsName}! Processed ${engWords.length} words.`,
-  );
-};
-
 // VertMirror generator:
 // - supports multi-output pairs
 // - supports multi-letter output segments (if you ever add them)
@@ -1260,16 +1150,7 @@ CreateJS("AmbigramPOJO.js", "ambigram");
 //CreateJS("SingleLetterVertMirror.js", "SingleLetterVertMirror");
 //CreateJS("SingleLetterHorizMirror.js", "SingleLetterHorizMirror");
 //CreateRightAngleJS("rightAngleNums.js", rightAngleNums);
-// CreateEnglishToSpanishAmbigramsJS(
-//   "englishToSpanishAmbigrams.js",
-//   AmbigramPairs
-// );
-// a–f
-// CreateEnglishToSpanishAmbigramsJS(
-//   "englishToSpanishAmbigrams_x.js",
-//   AmbigramPairs,
-//   ["x"]
-// );
+// English/Spanish -> Spanish ambigrams: see build-spanish-ambigrams.js
 
 //CreateJSON("todbotWithCapitals.json");
 
