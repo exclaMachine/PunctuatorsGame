@@ -577,6 +577,23 @@ Examples in the cards are **real**, same rule and same staleness risk as `modeHe
 
 ---
 
+## Ambigrams spin back and forth (`ambigram.symbol` branch in `animate()`)
+
+Every hit turns the word another 180°, so it alternates between its two faces (`bop` ⇄ `dog`) for as
+long as you keep shooting. **The side you hit sets the direction**, as if the shot pushed that end up:
+the right half spins it counter-clockwise, the left half clockwise (split at the span's centre, against
+the shot's centre x).
+
+- **The angle accumulates** in `data-ambi-angle` and is set as an inline `rotate()`; a CSS transition
+  (not a keyframe animation) animates it, so a hit mid-spin retargets smoothly — the same side twice
+  makes a full 360°, the other side reverses it.
+- **Which face shows is `.ambi-flipped`** (odd multiple of 180°). The faces crossfade on a delayed
+  opacity transition timed to the mid-turn, so the upright face is always the one visible.
+- **One hit per shot.** A projectile lingers on the span for several frames before `retireProjectile`,
+  so the span remembers its last shot (`span._ambiShot`); without that one shot would spin it many times.
+
+---
+
 ## The mode dropdown scrolls (`.custom-select-dropdown`)
 
 **FIXED 2026-11-11.** On a phone the list stopped at *White Out* and nothing below it could be reached.

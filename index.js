@@ -4754,21 +4754,36 @@ function animate() {
                   setClassName("blackhole-collapse", punctuationSymbol);
                 }, 1800);
               } else if (punctuationSymbol.id === ambigram.symbol) {
-                // Two-face spin reveal (ported from Spin Nids' chip-rot): the word
-                // spins 180° and lands reading as its dictionary-validated partner,
-                // which is pre-stashed in data-ambigram. One-shot per word.
+                // Two-face spin (ported from Spin Nids' chip-rot): each hit turns the word
+                // another 180° and it lands reading as the other face — its partner from
+                // data-ambigram, then itself again, back and forth forever. The side you
+                // hit sets the direction, as if the shot pushed that end up: right half →
+                // counter-clockwise, left half → clockwise. The angle accumulates, so a
+                // second hit mid-spin carries on (or reverses) from wherever it is.
+                // Each shot counts once — it lingers on the span for a few frames.
                 const span = punctuationSymbol;
                 if (
                   span.hasAttribute("data-ambigram") &&
-                  !span.classList.contains("ambi-spinning")
+                  span._ambiShot !== projectile
                 ) {
-                  span.classList.add("ambi-spinning");
-                  span.innerHTML =
-                    `<span class="ambi-face ambi-front">${span.textContent}</span>` +
-                    `<span class="ambi-face ambi-back">${span.getAttribute(
-                      "data-ambigram",
-                    )}</span>`;
-                  span.classList.add("ambi-spin");
+                  span._ambiShot = projectile;
+                  if (!span.classList.contains("ambi-spinning")) {
+                    span.classList.add("ambi-spinning");
+                    span.innerHTML =
+                      `<span class="ambi-face ambi-front">${span.textContent}</span>` +
+                      `<span class="ambi-face ambi-back">${span.getAttribute(
+                        "data-ambigram",
+                      )}</span>`;
+                    span.dataset.ambiAngle = "0";
+                    void span.offsetWidth; // commit 0° so the first turn transitions
+                  }
+                  const rect = span.getBoundingClientRect();
+                  const shotX = projectile.position.x + projectile.width / 2;
+                  const turn = shotX >= rect.left + rect.width / 2 ? -180 : 180;
+                  const angle = Number(span.dataset.ambiAngle) + turn;
+                  span.dataset.ambiAngle = String(angle);
+                  span.style.transform = `rotate(${angle}deg)`;
+                  span.classList.toggle("ambi-flipped", (angle / 180) % 2 !== 0);
                 }
               } else if (punctuationSymbol.id === phonia.symbol) {
                 if (punctuationSymbol.hasAttribute("data-homophones")) {

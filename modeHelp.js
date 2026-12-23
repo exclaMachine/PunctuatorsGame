@@ -65,9 +65,9 @@ export const MODE_HELP = {
       </div>
 
       <ul class="tips">
-        <li>Hitting the word spins it 180° and it lands reading as its partner.</li>
+        <li>Hitting the word spins it 180° and it lands reading as its partner. Hit it again to spin it back.</li>
+        <li>Hit the right half and it turns counter-clockwise; hit the left half and it turns clockwise.</li>
         <li>Every partner is a real dictionary word, not a scramble — that's what makes the pair rare.</li>
-        <li>One spin per word.</li>
       </ul>
     </div>
   `,

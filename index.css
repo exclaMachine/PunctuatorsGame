@@ -238,29 +238,32 @@ span[data-alternate="The"] {
     animation-iteration-count: 3;
   }
 
-/* Ambigram two-face spin reveal (ported from Spin Nids' chip-rot). The word
-   spins 180° about its center; the back face is pre-rotated 180° so it reads
-   upright the instant the parent reaches 180°, crossfading in as the front
-   fades out. `forwards` leaves the flipped word as the resting state. */
+/* Ambigram two-face spin (ported from Spin Nids' chip-rot). Each hit sets an
+   accumulated rotate(±180°·n) inline on .ambi-spinning (index.js); the transition
+   animates it, so repeat hits flip back and forth in either direction. The back
+   face is pre-rotated 180° so it reads upright whenever the parent sits at an odd
+   multiple of 180°; .ambi-flipped crossfades the faces at mid-turn (delayed
+   opacity transition) so the upright one is always the one showing. */
 .ambi-spinning {
     position: relative;
     display: inline-block;
     transform-origin: 50% 50%;
+    transition: transform 1s ease-in-out;
 }
-.ambi-face { display: inline-block; }
+.ambi-face {
+    display: inline-block;
+    transition: opacity 0.2s linear 0.4s;
+}
 .ambi-back {
     position: absolute;
     left: 50%;
     top: 0;
     transform: translateX(-50%) rotate(180deg);
     white-space: nowrap;
+    opacity: 0;
 }
-.ambi-spin { animation: ambiSpin 1s ease-in-out forwards; }
-.ambi-spin .ambi-front { animation: ambiCrossOut 1s ease-in-out forwards; }
-.ambi-spin .ambi-back  { animation: ambiCrossIn 1s ease-in-out forwards; }
-@keyframes ambiSpin { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
-@keyframes ambiCrossOut { 0%, 40% { opacity: 1; } 60%, 100% { opacity: 0; } }
-@keyframes ambiCrossIn { 0%, 45% { opacity: 0; } 65%, 100% { opacity: 1; } }
+.ambi-flipped .ambi-front { opacity: 0; }
+.ambi-flipped .ambi-back  { opacity: 1; }
 
 @keyframes floatUpToLeft {
     0% { transform: translateY(0) translateX(0); opacity: 1; }
