@@ -45,6 +45,9 @@ doc — never here. When a feature ships, update the status line; don't append a
   standalone and not yet linked from the hub or hosted in Typow!; Cursor golf M1–M3 built as a
   random Typow! pop-up (`cursor-golf.js`); five more designed.
   [doc](docs/paper-formatting.md)
+- **Typow! Survivors** — `typow-survivors.html` _(not yet created)_ — survivors-style roguelite: ninja
+  Typow dashes to letters by typing them, spells words from his rack, punctuation heroes set the
+  effect, editing shortcuts are techniques. Tentative design only. [doc](docs/typow-survivors.md)
 - **Wordshape** — `wordshape.html` _(not yet created)_; dev tool `wordshape-draw.html` — draw a word's
   picture using only its own letters. M1 drawing tool + 52-glyph alphabet built; targets, scorer and
   bench remain. [doc](docs/wordshape.md)
