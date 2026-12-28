@@ -1,4 +1,4 @@
-# Typow! Survivors — TENTATIVE design (nothing built)
+# Typow! Survivors — design settled for M1 (nothing built)
 
 A short-run survivors-style roguelite (the Vampire Survivors genre) starring **Typow**, a ninja.
 Typing letters makes him **dash** across the arena. The letters he gathers fill a **rack**, the rack
@@ -12,7 +12,7 @@ Page: `typow-survivors.html` _(not yet created)_. It is a new, self-contained pa
 word is ever shown to you. Typing moves you, you find the words yourself, and shortcuts and
 punctuation are the build.
 
-Everything below is a first draft, open to change. Questions still to settle are collected at the end.
+Everything below is a first draft, open to change. Decisions made so far are in §7.
 
 ---
 
@@ -79,7 +79,7 @@ and they fuse:
 ## 3. Shortcuts = ninja techniques
 
 Techniques use modifier keys, so they never collide with dash letters. They are the run's other
-upgrade track: you find a **technique scroll** at a level-up, and each scroll has its own cooldown
+upgrade track. Word Slash, Undo and Paste are always available (§7); the rest are found as a **technique scroll** at a level-up, and each scroll has its own cooldown
 and can be upgraded. Where possible, each one teaches what the real shortcut does.
 
 Mac shows ⌘/⌥, Windows shows Ctrl/Alt. Note the real difference between platforms in the first row:
@@ -153,7 +153,7 @@ Sequences give bonuses. **⌘A → ⌘X** cuts every marked enemy's letter into 
   Voice at 10:00. Beat it and the run is won.
 - **Level-ups** (from collected letters) offer 3 choices from: recruit or level a hero, a new or
   upgraded technique scroll, or a passive (rack size, dash range, letter magnet, the affixes below).
-  Six technique slots, matching the genre's six-weapon cap.
+  Six technique slots for found scrolls, matching the genre's six-weapon cap. The three core techniques (§7) are on top of these.
 - **Affix passives** (borrowed from Affix Aliens): `re-` echoes every 5th word, `-est` crits your
   longest word of each wave, `un-` gives a dodge on taking damage.
 - **Between runs:** ink pays for permanent upgrades and unlocks. A personal **dictionary** records
@@ -165,7 +165,7 @@ Sequences give bonuses. **⌘A → ⌘X** cuts every marked enemy's letter into 
 
 | M | Scope |
 |---|---|
-| **M1** | arena, a placeholder Typow, letterlings that drop letters, dash-typing, the chain, plain Space casts, HP, a 10-minute timer |
+| **M1** | arena, a placeholder ninja Typow (canvas-drawn), letterlings that drop letters, dash-typing, the chain, plain Space casts, HP, a 10-minute timer |
 | **M2** | rack, enable1 checking, letter scores, level-ups, the first heroes (`.` `!` `?`) |
 | **M3** | technique scrolls: the selection/movement set plus Cut/Copy/Paste/Undo/Find |
 | **M4** | the rest of the enemies, the Run-On and the Passive Voice, evolutions |
@@ -173,16 +173,23 @@ Sequences give bonuses. **⌘A → ⌘X** cuts every marked enemy's letter into 
 
 ---
 
-## 7. Open questions
+## 7. Decided
 
-1. **Can typed letters come from the rack?** The draft lets a typed letter come from the floor
-   (dash) or the rack (spend, no move). The alternative keeps the rack for casting only, with a
-   separate key such as Enter for typing a word straight from the rack. The draft keeps one input stream.
-2. **Typow's art.** He needs a ninja sprite (idle, dash, slash). Use a placeholder until art exists?
-3. **Does dash target the nearest copy or the one in front?** Nearest is simpler. Facing direction
-   would give more control.
-4. **What does a stumble cost?** Only a broken chain, or a brief stun as well?
-5. **How many shortcuts?** About 25 are listed. A run would see roughly 6 of them. Is that enough, or
-   should a few core ones (Word Slash, Undo, Paste) always be available?
-6. **Teaching or play?** Should techniques show the real shortcut's meaning when you pick them up
-   ("⌥+Shift+→ selects one word in a document")?
+- **Typed letters can come from the rack** (decided 2026-12-27). There's one input stream: a typed
+  letter comes from the floor (dash) or, if none is in range, from the rack (spent, no move). There
+  is no separate cast-from-rack key.
+- **Typow uses a placeholder ninja sprite** for now (a simple canvas-drawn ninja with idle, dash and
+  slash poses). Real art replaces it later.
+- **A dash goes to the nearest copy** of the letter in range. Aiming in a direction is left to the
+  techniques (Word Slash, Line Cut).
+- **A stumble only breaks the chain**, with no stun. A mistake costs the word in progress but never
+  stops the action.
+- **Three core techniques are always available:** Word Slash (⌥/Ctrl+Shift+←/→), Undo (⌘/Ctrl+Z) and
+  Paste (⌘/Ctrl+V, recasting the last cast word, which is copied automatically). About 6 more are found
+  as scrolls during a run.
+- **Techniques teach.** Picking one up shows a short card with the real shortcut's meaning ("⌥+Shift+→
+  selects one word in a document"), as Typow does.
+
+## 8. Open questions
+
+None yet. New ones go here as M1 is built.
