@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typow! Survivors</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0e1a}
+body{font-family:"Courier New",monospace;color:#e9e4d6;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;top:0;left:0}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,20,.72)}
+#overlay.hidden{display:none}
+.card{max-width:560px;padding:28px 34px;background:#151b30;border:2px solid #e23b4a;border-radius:10px;
+  box-shadow:0 10px 40px rgba(0,0,0,.5);line-height:1.5}
+.card h1{margin:0 0 6px;font-size:34px;color:#fff;letter-spacing:1px}
+.card h1 span{color:#e23b4a}
+.card .sub{margin:0 0 16px;color:#9aa6c8}
+.card ul{margin:0 0 16px;padding-left:20px}
+.card li{margin:4px 0}
+.card kbd{background:#e9e4d6;color:#151b30;border-radius:3px;padding:0 5px;font-weight:bold}
+.card .go{margin-top:12px;color:#ffd24a;font-weight:bold}
+.card .stats{margin:10px 0 0;padding:0;list-style:none}
+.card a{color:#9aa6c8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="overlay"></div>
+<script>
+"use strict";
+/* Typow! Survivors — M1 (docs/typow-survivors.md §6).
+   Type a letter: Typow dashes to the nearest floor copy of it in range, slashing along the way, and the
+   letter joins the chain. Space casts the chain if enable1 says it is a word. Survive 10:00.
+   Not yet: the rack (M2: a typed letter with no floor copy in range will come from it), heroes and end
+   marks (M2), techniques (M3; modified keys are left alone for them). */
+
+const TUNE = {
+  arenaW: 2400, arenaH: 1600,
+  runSeconds: 600,
+  hpMax: 100,
+  playerR: 14,
+  dashRange: 380,        // px; only floor letters this close can be dashed to
+  dashSpeed: 2600,       // px/s
+  slashRadius: 20,       // added to the enemy's radius along the dash segment
+  slashDamage: 3,
+  walkSpeed: 120,        // arrow keys: a slow nudge, not travel
+  chainIdle: 2.5,        // s without a new letter before the chain drops
+  chainMax: 15,
+  minWord: 2,
+  castBaseR: 80, castPerLetterR: 18,
+  contactDamage: 8, hurtInvuln: 0.6,
+  seedLetters: 70, seedNear: 18,
+  trickleEvery: 1.1,     // s between ambient floor letters (half vowels, so words stay possible)
+  floorCap: 220, floorLife: 45,
+  enemyCap: 260, enemyR: 16,
+};
+
+const VALUE = {a:1,b:3,c:3,d:2,e:1,f:4,g:2,h:4,i:1,j:8,k:5,l:1,m:3,n:1,o:1,p:3,q:10,r:1,s:1,t:1,u:1,v:4,w:4,x:8,y:4,z:10};
+const FREQ = {e:12.7,t:9.1,a:8.2,o:7.5,i:7.0,n:6.7,s:6.3,h:6.1,r:6.0,d:4.3,l:4.0,c:2.8,u:2.8,m:2.4,w:2.4,
+  f:2.2,g:2.0,y:2.0,p:1.9,b:1.5,v:1.0,k:0.8,j:0.15,x:0.15,q:0.1,z:0.07};
+const FREQ_KEYS = Object.keys(FREQ), FREQ_SUM = FREQ_KEYS.reduce((s,k)=>s+FREQ[k],0);
+function randLetter(){ let r=Math.random()*FREQ_SUM; for(const k of FREQ_KEYS){ r-=FREQ[k]; if(r<=0) return k; } return "e"; }
+function trickleLetter(){ return Math.random()<0.5 ? "aeiou"[Math.floor(Math.random()*5)] : randLetter(); }
+
+/* ---------- dictionary (enable1 decides; a Set, never a plain object) ---------- */
+let DICT = null, dictFailed = false;
+fetch("enable1.txt").then(r=>{ if(!r.ok) throw 0; return r.text(); })
+  .then(t=>{ DICT = new Set(t.split(/\r?\n/).map(w=>w.trim()).filter(Boolean)); if(mode==="title") showTitle(); })
+  .catch(()=>{ dictFailed = true; if(mode==="title") showTitle(); });
+const isWord = w => !!DICT && w.length>=TUNE.minWord && DICT.has(w);
+
+/* ---------- canvas ---------- */
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let VW=0, VH=0, DPR=1;
+function resize(){
+  DPR = window.devicePixelRatio||1; VW = innerWidth; VH = innerHeight;
+  cv.width = Math.round(VW*DPR); cv.height = Math.round(VH*DPR);
+  cv.style.width = VW+"px"; cv.style.height = VH+"px";
+}
+addEventListener("resize", resize); resize();
+
+function rr(x,y,w,h,r){ // own rounded rect: no ctx.roundRect on Safari < 16.4
+  ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function segDist(px,py,ax,ay,bx,by){
+  const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
+  let t = l2 ? ((px-ax)*dx+(py-ay)*dy)/l2 : 0; t = Math.max(0,Math.min(1,t));
+  return Math.hypot(ax+t*dx-px, ay+t*dy-py);
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmtTime=s=>{ s=Math.max(0,Math.floor(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
+
+/* ---------- run state ---------- */
+let mode = "title";   // title | play | paused | over
+let S = null;
+const held = new Set();
+
+function newRun(){
+  const p = { x:TUNE.arenaW/2, y:TUNE.arenaH/2, face:1, dash:null, hurtT:0, slashT:0, trail:[] };
+  S = { t:0, hp:TUNE.hpMax, p, enemies:[], floor:[], chain:[], chainT:0, queue:[], fx:[], texts:[], parts:[],
+        spawnT:0.5, trickleT:0, kills:0, words:0, best:"", bestDmg:0, won:false };
+  for(let i=0;i<TUNE.seedLetters;i++) addFloor(trickleLetter(), 60+Math.random()*(TUNE.arenaW-120), 60+Math.random()*(TUNE.arenaH-120));
+  for(let i=0;i<TUNE.seedNear;i++){ const a=Math.random()*Math.PI*2, d=70+Math.random()*260;
+    addFloor(trickleLetter(), p.x+Math.cos(a)*d, p.y+Math.sin(a)*d); }
+}
+function addFloor(ch,x,y){
+  S.floor.push({ ch, x:clamp(x,20,TUNE.arenaW-20), y:clamp(y,20,TUNE.arenaH-20), born:S.t });
+  if(S.floor.length>TUNE.floorCap) S.floor.shift();
+}
+function say(text,x,y,color="#fff",size=18,life=1.1){ S.texts.push({text,x,y,color,size,life,age:0}); }
+
+/* ---------- input → actions ---------- */
+function input(k){
+  if(S.p.dash){ if(S.queue.length<4) S.queue.push(k); return; }
+  if(k===" ") cast();
+  else if(k==="\b") backspace();
+  else dashTo(k);
+}
+function dashTo(ch){
+  const p=S.p;
+  if(S.chain.length>=TUNE.chainMax){ breakChain("chain too long"); return; }
+  let best=null, bd=TUNE.dashRange;
+  for(const f of S.floor){ const d=Math.hypot(f.x-p.x,f.y-p.y); if(f.ch===ch && d<=bd){ bd=d; best=f; } }
+  if(!best){ stumble(ch); return; }
+  S.floor.splice(S.floor.indexOf(best),1);
+  startDash(best.x,best.y,ch);
+}
+function startDash(tx,ty,pickup){
+  const p=S.p, len=Math.hypot(tx-p.x,ty-p.y);
+  if(Math.abs(tx-p.x)>1) p.face = tx>p.x?1:-1;
+  p.dash = { sx:p.x, sy:p.y, tx, ty, len:Math.max(len,1), trav:0, hit:new Set(), pickup };
+  S.fx.push({type:"streak", ax:p.x, ay:p.y, bx:tx, by:ty, age:0, life:0.35});
+}
+function endDash(){
+  const p=S.p, d=p.dash; p.dash=null; p.x=d.tx; p.y=d.ty; p.slashT=0.16; p.trail.length=0;
+  if(d.pickup){ S.chain.push({ ch:d.pickup, fromX:d.sx, fromY:d.sy }); S.chainT=S.t; }
+  const q=S.queue.splice(0); for(const k of q) input(k);
+}
+function stumble(ch){
+  say(`no ${ch.toUpperCase()} in reach`, S.p.x, S.p.y-44, "#ff8a8a", 15);
+  if(S.chain.length) breakChain(null);
+}
+function backspace(){
+  const last=S.chain.pop(); if(!last) return;
+  addFloor(last.ch, S.p.x, S.p.y);
+  S.chainT=S.t;
+  startDash(last.fromX, last.fromY, null);
+}
+function breakChain(msg){
+  const p=S.p;
+  if(msg) say(msg, p.x, p.y-44, "#ff8a8a", 15);
+  for(const c of S.chain){ const a=Math.random()*Math.PI*2, d=30+Math.random()*45; addFloor(c.ch, p.x+Math.cos(a)*d, p.y+Math.sin(a)*d); }
+  S.chain.length=0;
+}
+function wordDamage(w){ let v=0; for(const c of w) v+=VALUE[c]; return w.length*v; } // len² × avg letter value
+function cast(){
+  if(!S.chain.length) return;
+  const w=S.chain.map(c=>c.ch).join("");
+  if(!DICT){ say(dictFailed?"no dictionary (serve over http)":"dictionary loading…", S.p.x, S.p.y-44, "#ffd24a", 15); return; }
+  if(!isWord(w)){ breakChain(`${w.toUpperCase()}? not a word`); return; }
+  const dmg=wordDamage(w), R=TUNE.castBaseR+TUNE.castPerLetterR*w.length, p=S.p;
+  for(const e of S.enemies) if(Math.hypot(e.x-p.x,e.y-p.y)<=R+e.r) hurtEnemy(e,dmg,p.x,p.y,220);
+  S.fx.push({type:"ring", x:p.x, y:p.y, r:R, age:0, life:0.45});
+  say(w.toUpperCase(), p.x, p.y-56, "#ffd24a", 24+Math.min(w.length,10)*2, 1.4);
+  say(String(dmg), p.x, p.y-30, "#fff", 16, 1.0);
+  S.words++; if(dmg>S.bestDmg){ S.bestDmg=dmg; S.best=w; }
+  S.chain.length=0;
+}
+
+/* ---------- enemies ---------- */
+function spawnEnemy(){
+  if(S.enemies.length>=TUNE.enemyCap) return;
+  const p=S.p, a=Math.random()*Math.PI*2, R=Math.hypot(VW,VH)/2+60;
+  let x=p.x+Math.cos(a)*R, y=p.y+Math.sin(a)*R;
+  x=clamp(x,20,TUNE.arenaW-20); y=clamp(y,20,TUNE.arenaH-20);
+  if(Math.hypot(x-p.x,y-p.y)<260) return; // the arena wall pulled it too close; skip it
+  const m=S.t/60, hp=2+Math.floor(S.t/90);
+  S.enemies.push({ x, y, r:TUNE.enemyR, ch:randLetter(), hp, maxHp:hp,
+    spd:(55+m*6)*(0.8+Math.random()*0.4), flash:0, kx:0, ky:0 });
+}
+function hurtEnemy(e,dmg,fx,fy,kb){
+  e.hp-=dmg; e.flash=0.12;
+  const d=Math.hypot(e.x-fx,e.y-fy)||1; e.kx+=(e.x-fx)/d*kb; e.ky+=(e.y-fy)/d*kb;
+}
+function killEnemy(e){
+  S.kills++; addFloor(e.ch, e.x, e.y);
+  for(let i=0;i<8;i++){ const a=Math.random()*Math.PI*2, s=60+Math.random()*120;
+    S.parts.push({x:e.x,y:e.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,age:0,life:0.4+Math.random()*0.3}); }
+}
+
+/* ---------- update ---------- */
+function update(dt){
+  S.t+=dt;
+  const p=S.p;
+  if(S.t>=TUNE.runSeconds){ S.won=true; gameOver(); return; }
+
+  // dash + slash
+  if(p.dash){
+    const d=p.dash, px=p.x, py=p.y;
+    d.trav=Math.min(d.len, d.trav+TUNE.dashSpeed*dt);
+    const t=d.trav/d.len; p.x=d.sx+(d.tx-d.sx)*t; p.y=d.sy+(d.ty-d.sy)*t;
+    p.trail.push({x:p.x,y:p.y}); if(p.trail.length>6) p.trail.shift();
+    for(const e of S.enemies){
+      if(d.hit.has(e)) continue;
+      if(segDist(e.x,e.y,px,py,p.x,p.y)<=e.r+TUNE.slashRadius){ d.hit.add(e); hurtEnemy(e,TUNE.slashDamage,p.x,p.y,140); }
+    }
+    if(d.trav>=d.len) endDash();
+  } else {
+    let mx=0,my=0;
+    if(held.has("ArrowLeft"))mx--; if(held.has("ArrowRight"))mx++; if(held.has("ArrowUp"))my--; if(held.has("ArrowDown"))my++;
+    if(mx||my){ const l=Math.hypot(mx,my); p.x+=mx/l*TUNE.walkSpeed*dt; p.y+=my/l*TUNE.walkSpeed*dt; if(mx) p.face=mx; }
+  }
+  p.x=clamp(p.x,TUNE.playerR,TUNE.arenaW-TUNE.playerR); p.y=clamp(p.y,TUNE.playerR,TUNE.arenaH-TUNE.playerR);
+  p.hurtT=Math.max(0,p.hurtT-dt); p.slashT=Math.max(0,p.slashT-dt);
+
+  // chain idle
+  if(S.chain.length && !p.dash && S.t-S.chainT>TUNE.chainIdle) breakChain("chain dropped");
+
+  // spawning: interval 1.0 s → 0.18 s, batches grow every 2 min
+  S.spawnT-=dt;
+  if(S.spawnT<=0){
+    const f=S.t/TUNE.runSeconds; S.spawnT=1.0+(0.18-1.0)*f;
+    const n=1+Math.floor(S.t/120); for(let i=0;i<n;i++) spawnEnemy();
+  }
+  S.trickleT-=dt;
+  if(S.trickleT<=0){ S.trickleT=TUNE.trickleEvery;
+    const a=Math.random()*Math.PI*2, d=120+Math.random()*500; addFloor(trickleLetter(), p.x+Math.cos(a)*d, p.y+Math.sin(a)*d); }
+  S.floor=S.floor.filter(f=>S.t-f.born<TUNE.floorLife);
+
+  // enemies
+  const E=S.enemies;
+  for(const e of E){
+    const dx=p.x-e.x, dy=p.y-e.y, d=Math.hypot(dx,dy)||1;
+    e.x+=(dx/d*e.spd+e.kx)*dt; e.y+=(dy/d*e.spd+e.ky)*dt;
+    e.kx*=Math.pow(0.02,dt); e.ky*=Math.pow(0.02,dt);
+    e.flash=Math.max(0,e.flash-dt);
+    if(d<e.r+TUNE.playerR && !p.dash && p.hurtT<=0){
+      S.hp-=TUNE.contactDamage; p.hurtT=TUNE.hurtInvuln;
+      if(S.hp<=0){ S.hp=0; gameOver(); return; }
+    }
+  }
+  for(let i=0;i<E.length;i++) for(let j=i+1;j<E.length;j++){
+    const a=E[i], b=E[j], dx=b.x-a.x, dy=b.y-a.y, d2=dx*dx+dy*dy, m=a.r+b.r;
+    if(d2<m*m && d2>0.01){ const d=Math.sqrt(d2), push=(m-d)/2; a.x-=dx/d*push; a.y-=dy/d*push; b.x+=dx/d*push; b.y+=dy/d*push; }
+  }
+  for(let i=E.length-1;i>=0;i--) if(E[i].hp<=0){ killEnemy(E[i]); E.splice(i,1); }
+
+  // effects
+  for(const a of [S.fx,S.texts,S.parts]) for(const o of a) o.age+=dt;
+  for(const o of S.parts){ o.x+=o.vx*dt; o.y+=o.vy*dt; o.vx*=0.9; o.vy*=0.9; }
+  S.fx=S.fx.filter(o=>o.age<o.life); S.texts=S.texts.filter(o=>o.age<o.life); S.parts=S.parts.filter(o=>o.age<o.life);
+}
+
+/* ---------- draw ---------- */
+function camera(){
+  const p=S.p;
+  const cx = TUNE.arenaW<=VW ? TUNE.arenaW/2 : clamp(p.x, VW/2, TUNE.arenaW-VW/2);
+  const cy = TUNE.arenaH<=VH ? TUNE.arenaH/2 : clamp(p.y, VH/2, TUNE.arenaH-VH/2);
+  return { x:Math.round(cx-VW/2), y:Math.round(cy-VH/2) };
+}
+function drawArena(cam){
+  ctx.fillStyle="#151b30"; ctx.fillRect(0,0,TUNE.arenaW,TUNE.arenaH);
+  ctx.strokeStyle="#202a48"; ctx.lineWidth=1; ctx.beginPath();
+  const y0=Math.max(48,Math.floor(cam.y/48)*48), y1=Math.min(TUNE.arenaH,cam.y+VH+48);
+  for(let y=y0;y<y1;y+=48){ ctx.moveTo(Math.max(0,cam.x),y+.5); ctx.lineTo(Math.min(TUNE.arenaW,cam.x+VW),y+.5); }
+  ctx.stroke();
+  ctx.strokeStyle="#5a2333"; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(140,0); ctx.lineTo(140,TUNE.arenaH); ctx.stroke();
+  ctx.strokeStyle="#e23b4a"; ctx.lineWidth=4; ctx.strokeRect(2,2,TUNE.arenaW-4,TUNE.arenaH-4);
+}
+function drawFloor(){
+  const p=S.p;
+  ctx.font="bold 17px 'Courier New',monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  for(const f of S.floor){
+    const inR=Math.hypot(f.x-p.x,f.y-p.y)<=TUNE.dashRange, left=TUNE.floorLife-(S.t-f.born);
+    let a = inR?1:0.38; if(left<5) a*= (Math.sin(S.t*12)>0?1:0.35);
+    ctx.globalAlpha=a;
+    rr(f.x-11,f.y-12,22,24,4); ctx.fillStyle=inR?"#f3ecd8":"#8d8a80"; ctx.fill();
+    ctx.fillStyle="#151b30"; ctx.fillText(f.ch.toUpperCase(), f.x, f.y+1);
+  }
+  ctx.globalAlpha=1;
+}
+function drawEnemies(){
+  ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.font="bold 18px 'Courier New',monospace";
+  for(const e of S.enemies){
+    ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+    ctx.fillStyle=e.flash>0?"#ffffff":"#8a2a3c"; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle="#ff5a6e"; ctx.stroke();
+    if(e.hp<e.maxHp){ ctx.beginPath(); ctx.arc(e.x,e.y,e.r+4,-Math.PI/2,-Math.PI/2+Math.PI*2*e.hp/e.maxHp);
+      ctx.strokeStyle="#ffd24a"; ctx.lineWidth=2; ctx.stroke(); }
+    ctx.fillStyle=e.flash>0?"#8a2a3c":"#fff"; ctx.fillText(e.ch, e.x, e.y+1);
+  }
+}
+/* Placeholder ninja (§7: canvas-drawn until real art). Idle bob, dash lean + afterimages, slash arc. */
+function ninjaShape(x,y,face,lean,alpha){
+  ctx.save(); ctx.globalAlpha=alpha; ctx.translate(x,y); ctx.scale(face,1); ctx.rotate(lean);
+  const wave=Math.sin(S.t*14);
+  ctx.strokeStyle="#e23b4a"; ctx.lineWidth=3; ctx.lineCap="round";            // headband ribbons
+  ctx.beginPath(); ctx.moveTo(-8,-17); ctx.quadraticCurveTo(-18,-20+wave*3,-26,-14+wave*4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-8,-15); ctx.quadraticCurveTo(-17,-12+wave*2,-23,-6+wave*3); ctx.stroke();
+  ctx.strokeStyle="#9aa6c8"; ctx.lineWidth=3;                                   // sword on the back
+  ctx.beginPath(); ctx.moveTo(-12,14); ctx.lineTo(8,-10); ctx.stroke();
+  ctx.strokeStyle="#5a3a22"; ctx.beginPath(); ctx.moveTo(8,-10); ctx.lineTo(12,-15); ctx.stroke();
+  ctx.fillStyle="#1c2033";                                                      // body + head
+  ctx.beginPath(); ctx.ellipse(0,6,12,14,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(1,-12,11,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#e23b4a"; ctx.fillRect(-10,-21,22,4);                          // headband
+  ctx.fillStyle="#f1c9a5"; ctx.fillRect(-3,-14,14,5);                           // eye slit
+  ctx.fillStyle="#111"; ctx.fillRect(3,-13,2,3); ctx.fillRect(8,-13,2,3);
+  ctx.fillStyle="#1c2033"; ctx.fillRect(-8,17,6,5); ctx.fillRect(3,17,6,5);     // feet
+  ctx.restore();
+}
+function drawPlayer(){
+  const p=S.p;
+  ctx.strokeStyle="rgba(243,236,216,.12)"; ctx.lineWidth=1; ctx.setLineDash([6,8]);
+  ctx.beginPath(); ctx.arc(p.x,p.y,TUNE.dashRange,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+  if(p.dash){ p.trail.forEach((q,i)=>ninjaShape(q.x,q.y,p.face,0.35,0.12+i*0.05)); }
+  const blink = p.hurtT>0 && Math.floor(p.hurtT*20)%2===0;
+  const bob = p.dash?0:Math.sin(S.t*5)*1.5;
+  if(!blink) ninjaShape(p.x,p.y+bob,p.face,p.dash?0.35:0,1);
+  if(p.slashT>0){
+    const k=p.slashT/0.16; ctx.save(); ctx.translate(p.x,p.y); ctx.scale(p.face,1);
+    ctx.strokeStyle=`rgba(255,255,255,${k})`; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.arc(6,0,30,-1.2,1.2); ctx.stroke(); ctx.restore();
+  }
+}
+function drawChain(){
+  const p=S.p, n=S.chain.length; if(!n) return;
+  const w=S.chain.map(c=>c.ch).join(""), ok=isWord(w), tw=22, gap=3, total=n*tw+(n-1)*gap;
+  let x=p.x-total/2; const y=p.y-62;
+  ctx.font="bold 17px 'Courier New',monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
+  for(const c of S.chain){
+    rr(x,y-12,tw,24,4); ctx.fillStyle=ok?"#ffd24a":"#f3ecd8"; ctx.fill();
+    ctx.fillStyle="#151b30"; ctx.fillText(c.ch.toUpperCase(), x+tw/2, y+1); x+=tw+gap;
+  }
+  const left = p.dash?1:clamp(1-(S.t-S.chainT)/TUNE.chainIdle,0,1);
+  ctx.fillStyle="rgba(255,255,255,.2)"; ctx.fillRect(p.x-total/2,y+15,total,3);
+  ctx.fillStyle=ok?"#ffd24a":"#9aa6c8"; ctx.fillRect(p.x-total/2,y+15,total*left,3);
+  if(ok){ ctx.font="bold 13px 'Courier New',monospace"; ctx.fillStyle="#ffd24a";
+    ctx.fillText(`SPACE ▸ ${wordDamage(w)}`, p.x, y-22); }
+}
+function drawFx(){
+  for(const o of S.fx){
+    const k=1-o.age/o.life;
+    if(o.type==="streak"){ ctx.strokeStyle=`rgba(255,255,255,${k*0.7})`; ctx.lineWidth=3*k+1;
+      ctx.beginPath(); ctx.moveTo(o.ax,o.ay); ctx.lineTo(o.bx,o.by); ctx.stroke(); }
+    else if(o.type==="ring"){ const r=o.r*(0.4+0.6*(o.age/o.life));
+      ctx.strokeStyle=`rgba(255,210,74,${k})`; ctx.lineWidth=6*k+1; ctx.beginPath(); ctx.arc(o.x,o.y,r,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle=`rgba(255,210,74,${k*0.12})`; ctx.fill(); }
+  }
+  ctx.fillStyle="#ff8a9a";
+  for(const o of S.parts){ ctx.globalAlpha=1-o.age/o.life; ctx.fillRect(o.x-2,o.y-2,4,4); }
+  ctx.globalAlpha=1;
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  for(const o of S.texts){
+    ctx.globalAlpha=clamp(1-o.age/o.life,0,1); ctx.font=`bold ${o.size}px 'Courier New',monospace`;
+    ctx.fillStyle="#000"; ctx.fillText(o.text,o.x+1,o.y-o.age*30+1);
+    ctx.fillStyle=o.color; ctx.fillText(o.text,o.x,o.y-o.age*30);
+  }
+  ctx.globalAlpha=1;
+}
+function drawHud(){
+  // HP
+  rr(16,16,220,18,4); ctx.fillStyle="#2a1018"; ctx.fill();
+  const f=S.hp/TUNE.hpMax; if(f>0){ rr(16,16,220*f,18,4); ctx.fillStyle=f>0.35?"#e23b4a":"#ff7a2a"; ctx.fill(); }
+  ctx.font="bold 13px 'Courier New',monospace"; ctx.textAlign="left"; ctx.textBaseline="middle"; ctx.fillStyle="#fff";
+  ctx.fillText(`HP ${Math.ceil(S.hp)}`, 22, 25);
+  // timer
+  ctx.textAlign="center"; ctx.font="bold 26px 'Courier New',monospace"; ctx.fillStyle="#f3ecd8";
+  ctx.fillText(fmtTime(S.t), VW/2, 28);
+  ctx.font="12px 'Courier New',monospace"; ctx.fillStyle="#9aa6c8"; ctx.fillText(`/ ${fmtTime(TUNE.runSeconds)}`, VW/2, 48);
+  // tallies
+  ctx.textAlign="right"; ctx.font="bold 14px 'Courier New',monospace"; ctx.fillStyle="#f3ecd8";
+  ctx.fillText(`KOs ${S.kills}   words ${S.words}`, VW-18, 25);
+  if(S.best){ ctx.fillStyle="#ffd24a"; ctx.fillText(`best ${S.best.toUpperCase()} (${S.bestDmg})`, VW-18, 45); }
+  // hint
+  ctx.textAlign="center"; ctx.font="13px 'Courier New',monospace"; ctx.fillStyle="rgba(243,236,216,.55)";
+  ctx.fillText("type a letter: dash to it · Space: cast the word · Backspace: take a letter back · arrows: step · Esc: pause", VW/2, VH-16);
+}
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle="#0b0e1a"; ctx.fillRect(0,0,VW,VH);
+  if(!S) return;
+  const cam=camera();
+  ctx.save(); ctx.translate(-cam.x,-cam.y);
+  drawArena(cam); drawFloor(); drawEnemies(); drawPlayer(); drawFx(); drawChain();
+  ctx.restore();
+  drawHud();
+}
+
+/* ---------- overlay screens ---------- */
+const OV=document.getElementById("overlay");
+function showTitle(){
+  const dict = DICT ? "" : dictFailed
+    ? `<p style="color:#ff8a8a">Couldn't load enable1.txt. Serve the folder over http (not file://).</p>`
+    : `<p style="color:#9aa6c8">Loading the dictionary…</p>`;
+  OV.innerHTML=`<div class="card"><h1>Typow<span>!</span> Survivors</h1>
+    <p class="sub">Survive ten minutes. Your keyboard is your sword.</p>
+    <ul>
+      <li>Type a letter and Typow <b>dashes</b> to the nearest copy of it on the floor, slashing everything in the way.</li>
+      <li>The letters he grabs build a word over his head. When it turns gold it's a real word: press <kbd>Space</kbd> to <b>cast</b> it. Longer words and rarer letters hit harder.</li>
+      <li>If no copy is in reach (the dashed circle), he stumbles and the word falls apart. So does a word left idle.</li>
+      <li><kbd>Backspace</kbd> takes back a letter and dashes him back. Arrow keys take a slow step. <kbd>Esc</kbd> pauses.</li>
+    </ul>${dict}<div class="go">Press Enter to start</div></div>`;
+  OV.classList.remove("hidden");
+}
+function showPause(){
+  OV.innerHTML=`<div class="card"><h1>Paused</h1><p class="sub">Press Esc to keep going.</p></div>`;
+  OV.classList.remove("hidden");
+}
+function gameOver(){
+  mode="over";
+  OV.innerHTML=`<div class="card"><h1>${S.won?"You survived<span>!</span>":"Typow fell<span>.</span>"}</h1>
+    <ul class="stats"><li>Time: <b>${fmtTime(S.t)}</b></li><li>KOs: <b>${S.kills}</b></li>
+    <li>Words cast: <b>${S.words}</b></li>${S.best?`<li>Best word: <b>${S.best.toUpperCase()}</b> (${S.bestDmg})</li>`:""}</ul>
+    <div class="go">Press Enter to play again</div></div>`;
+  OV.classList.remove("hidden");
+}
+function start(){ newRun(); mode="play"; OV.classList.add("hidden"); held.clear(); }
+
+const ARROWS=new Set(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"]);
+addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey) return; // modified keys belong to the techniques (M3)
+  const k=e.key;
+  if(mode==="title"||mode==="over"){ if(k==="Enter"){ e.preventDefault(); start(); } return; }
+  if(k==="Escape"){ if(mode==="play"){ mode="paused"; showPause(); } else if(mode==="paused"){ mode="play"; OV.classList.add("hidden"); } return; }
+  if(mode!=="play") return;
+  if(ARROWS.has(k)){ e.preventDefault(); held.add(k); return; }
+  if(e.repeat) return;
+  if(/^[a-zA-Z]$/.test(k)){ e.preventDefault(); input(k.toLowerCase()); }
+  else if(k===" "){ e.preventDefault(); input(" "); }
+  else if(k==="Backspace"){ e.preventDefault(); input("\b"); }
+});
+addEventListener("keyup",e=>held.delete(e.key));
+addEventListener("blur",()=>{ held.clear(); if(mode==="play"){ mode="paused"; showPause(); } });
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(mode==="play") update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+showTitle();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

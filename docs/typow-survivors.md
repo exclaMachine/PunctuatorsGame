@@ -1,11 +1,11 @@
-# Typow! Survivors — design settled for M1 (nothing built)
+# Typow! Survivors — M1 BUILT
 
 A short-run survivors-style roguelite (the Vampire Survivors genre) starring **Typow**, a ninja.
 Typing letters makes him **dash** across the arena. The letters he gathers fill a **rack**, the rack
 spells **words**, and the **punctuation mark** you end a word with decides what the word does.
 **Editing shortcuts** are his ninja techniques.
 
-Page: `typow-survivors.html` _(not yet created)_. It is a new, self-contained page, separate from
+Page: `typow-survivors.html` (M1 built; not yet linked from the hub). It is a new, self-contained page, separate from
 `typing.html`, and reuses that page's hero art (`images/*.png`) and sounds. The working title can change.
 
 **How it differs from Glyphica:** in Glyphica you type words that are shown over enemies. Here no
@@ -165,13 +165,31 @@ Sequences give bonuses. **⌘A → ⌘X** cuts every marked enemy's letter into 
 
 | M | Scope |
 |---|---|
-| **M1** | arena, a placeholder ninja Typow (canvas-drawn), letterlings that drop letters, dash-typing, the chain, plain Space casts, HP, a 10-minute timer |
-| **M2** | rack, enable1 checking, letter scores, level-ups, the first heroes (`.` `!` `?`) |
+| **M1** — **BUILT** | arena, a placeholder ninja Typow (canvas-drawn), letterlings that drop letters, dash-typing, the chain, plain Space casts, HP, a 10-minute timer |
+| **M2** | rack, level-ups, the first heroes (`.` `!` `?`) |
 | **M3** | technique scrolls: the selection/movement set plus Cut/Copy/Paste/Undo/Find |
 | **M4** | the rest of the enemies, the Run-On and the Passive Voice, evolutions |
 | **M5** | meta progression, dictionary, the formatting techniques, combos, polish and audio |
 
 ---
+
+### What M1 settled
+- **Pulled forward from M2:** the `enable1.txt` check, since casting needs it. Words of 2+ letters
+  count, and the chain tiles turn gold with a `SPACE ▸ damage` preview once they spell one.
+- **Pulled forward from §3:** Backspace (take back the last letter, dash back to where you were,
+  slashing on the way). Players reach for it by reflex.
+- **No rack yet.** Until M2, a letter with no floor copy in range just stumbles, and a dropped chain
+  scatters its letters back onto the floor around Typow.
+- **The floor never runs dry:** 70 seed letters, plus 18 near the start, plus an ambient letter every
+  1.1 s (half of them vowels). Floor letters fade after 45 s and are capped at 220.
+- **Numbers to tune** (all in `TUNE` at the top of the script): dash range 380 px, slash damage 3,
+  enemy HP 2 rising by 1 every 90 s, chain idle 2.5 s (the draft said ~1.5 s, which was too tight
+  while hunting a letter), contact damage 8 out of 100 HP. Spawns ramp from one every 1.0 s to one
+  every 0.18 s, in batches that grow every 2 minutes.
+- **Arena:** a 2400×1600 dark ruled page with a red margin. The camera follows Typow, letters in dash
+  range are drawn bright, and the range is a dashed circle.
+- Keys with ⌘/Ctrl/⌥ are left alone, kept free for the techniques in M3. Winning at 10:00 is a plain
+  "You survived" screen until the bosses arrive in M4.
 
 ## 7. Decided
 
