@@ -1,4 +1,4 @@
-# Typow! Survivors — M1 BUILT
+# Typow! Survivors — M1 prototype BUILT; direction changing (§0)
 
 A short-run survivors-style roguelite (the Vampire Survivors genre) starring **Typow**, a ninja.
 Typing letters makes him **dash** across the arena. The letters he gathers fill a **rack**, the rack
@@ -13,6 +13,39 @@ word is ever shown to you. Typing moves you, you find the words yourself, and sh
 punctuation are the build.
 
 Everything below is a first draft, open to change. Decisions made so far are in §7.
+
+## 0. Direction change — 2026-12-28 (TENTATIVE, still being brainstormed)
+
+M1 (dash-typing, §1 onward) works as designed, but in play it has **too much going on**. Moving with
+the arrow keys takes the right hand off the letters. Survivors-genre games move and attack for you,
+so the player should only have to think about **typing and shortcuts**.
+
+M1 stays in `typow-survivors.html` as the prototype. Sections 1–7 describe it and will be rewritten
+once the new direction settles.
+
+### The new idea: the ninja is the cursor
+- Typow is on a **page of text**. He *is* the text cursor (or rides it), and he moves **to the right
+  on his own**, all the time.
+- The player **times a key press** to match the letter he's passing over. A correct, well-timed
+  press does something (slash, collect, score). It plays more like a rhythm game on top of a line of text.
+- The ninja's attacks and most other actions happen automatically, as in the genre.
+
+### Rack as Tetris
+- Letters you collect go into the rack.
+- When the letters in the rack spell **any word** (not only the word in the text), that word
+  **scores and its tiles clear**, like a line clearing in Tetris.
+- The letters left over can spell another word, which clears too. That **cascade is a chain**, and
+  chains score more.
+
+### Still open
+1. **Where do shortcuts fit** now that movement is automatic? (The user isn't sure yet.)
+2. What does a correct key press do: attack an enemy, collect the letter into the rack, or both?
+   What does a miss or a wrong key cost?
+3. Where are the enemies: on the line of text, coming at the cursor, or around the page?
+4. What happens at the end of a line (wrap to the next line, scroll the page)? Does the speed ramp up?
+5. When does the rack check for words: on every new letter, or when you press a key? Which word wins
+   when several fit (the longest)?
+6. Do the punctuation heroes and their end marks (§2) still fit, and how?
 
 ---
 

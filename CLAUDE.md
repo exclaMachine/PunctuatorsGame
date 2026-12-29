@@ -47,7 +47,7 @@ doc — never here. When a feature ships, update the status line; don't append a
   [doc](docs/paper-formatting.md)
 - **Typow! Survivors** — `typow-survivors.html` — survivors-style roguelite: ninja
   Typow dashes to letters by typing them, spells words from his rack, punctuation heroes set the
-  effect, editing shortcuts are techniques. M1 built (dash, chain, Space casts, 10-min run); rack and heroes (M2) next. [doc](docs/typow-survivors.md)
+  effect, editing shortcuts are techniques. M1 dash prototype built; now pivoting (doc §0, tentative) to an auto-moving cursor-ninja on a page of text with a Tetris-style rack. [doc](docs/typow-survivors.md)
 - **Wordshape** — `wordshape.html` _(not yet created)_; dev tool `wordshape-draw.html` — draw a word's
   picture using only its own letters. M1 drawing tool + 52-glyph alphabet built; targets, scorer and
   bench remain. [doc](docs/wordshape.md)
